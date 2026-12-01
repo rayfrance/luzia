@@ -3,16 +3,16 @@
 O jogo (docs/specs/2026-11-18-centelhas-conversao.md): centelhas (avanços, no código) valem lúmens; o progresso de um
 prisma (skill) é o lm das centelhas de luz própria sobre o lm de todas as centelhas da meta; o loop central é converter
 luz refletida em própria (a Luzia guia, a pessoa explica, a Luzia confirma, a pessoa dá o sim).
-- `hoje`, `triage`, `trajetoria` (`next-level`/`rota`), `entregas` (`feedback-progress`), `entrega <id>`,
+- `hoje`, `triagem`, `trajetoria` (`rota`), `entregas`, `entrega <id>`,
   `acender-entrega <id>`, `identidade`, `leituras` (`analises`),
-  `feedback-skills-opportunities`
+  `sessao`
 - `centelhas [--estado converter|propria|apagada|todas]` (`avancos`, `acoes`), `fila`, `fazer`/`converter`/`prompt <id>`,
   `registrar <id> --nota --resumo` (a Luzia avalia), `confirmar <id>` (o sim: vira luz própria), `descartar <id> --motivo`,
   `restaurar <id>`, `enviar <id>`
 - `foco --prompt-arquivo F | --arquivos P... [--cwd D] [--sessao S]` (foco sem hooks, para Antigravity, Codex e Cursor)
 - `subir` (explica a mudança), `acender <prisma>` (`trecho`), `pedido <subacao> ...`, `dividir <prisma>` / `dividir-todos`
-  (um prisma por habilidade), `dossie`, `career-map`, `modo`, `modelo`
-- `acesso [sair-de-todos]` (sessões do painel; `career-map` já entra logado),
+  (um prisma por habilidade), `dossie`, `painel`, `modo`, `modelo`
+- `acesso [sair-de-todos]` (sessões do painel; `painel` já entra logado),
   `privacidade [mascarar-modelo on|off]` (mascarar ou não o que vai ao modelo; padrão: desligado)
 """
 
@@ -491,7 +491,7 @@ def bt_converter(f: dict) -> dict:
     return bt_confirmar(f) if f.get('estado') == 'convertendo' and f.get('confirmada_em') else bt_feixe(f)
 
 
-BT_PAINEL = {'rotulo': 'Abrir painel', 'descricao': 'mapa completo no navegador', 'rodar': 'career-map'}
+BT_PAINEL = {'rotulo': 'Abrir painel', 'descricao': 'mapa completo no navegador', 'rodar': 'painel'}
 BT_TRAJETORIA = {'rotulo': 'Ver trajetória', 'descricao': 'luz própria de cada prisma', 'rodar': 'trajetoria'}
 BT_CONVERTER = {'rotulo': 'Ver centelhas para converter', 'descricao': 'luz refletida e conversões em curso',
                 'rodar': 'centelhas --estado converter'}
@@ -707,7 +707,9 @@ def identidade_do_painel() -> tuple[str, dict]:
 
 def start_panel() -> None:
     lancador = Path(__file__).resolve().parent / 'lz.py'  # funciona também na cópia do plugin (pasta sem o nome luzia)
-    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == 'win32' else 0
+    # No Windows, CREATE_NO_WINDOW (não DETACHED_PROCESS): o painel ganha um console escondido que os filhos dele (git)
+    # herdam. Sem console, cada `git` que o painel roda a cada atualização abria uma janela de terminal nova.
+    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == 'win32' else 0
     subprocess.Popen(
         [sys.executable, str(lancador), 'server'], cwd=str(pipeline.ROOT),
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=flags,
@@ -1310,14 +1312,14 @@ def cmd_foco(args) -> None:
 
 
 def cmd_acesso(valor: str, restantes: list[str]) -> None:
-    """Sessões do painel. O chat roda como a pessoa no sistema, então `career-map` já entra logado; aqui ela vê quantas
+    """Sessões do painel. O chat roda como a pessoa no sistema, então `painel` já entra logado; aqui ela vê quantas
     sessões estão abertas e pode encerrar todas (`acesso sair-de-todos`, só depois do sim explícito no botão)."""
     from . import acesso
     print('## Luzia · Acesso')
     if (valor or '').strip().lower() == 'sair-de-todos':
         if restantes[:1] == ['confirmar']:
             n = acesso.encerrar_todas()
-            print(f"✦ {plural(n, 'sessão encerrada', 'sessões encerradas')}. Para voltar, abra o painel pelo chat (`career-map`).")
+            print(f"✦ {plural(n, 'sessão encerrada', 'sessões encerradas')}. Para voltar, abra o painel pelo chat (`painel`).")
             botoes([BT_PAINEL], 'Quer abrir o painel de novo?')
             return
         print('Encerrar todas as sessões tira o painel de todos os navegadores em que ele está aberto. '
@@ -1326,7 +1328,7 @@ def cmd_acesso(valor: str, restantes: list[str]) -> None:
                  'rodar': 'acesso sair-de-todos confirmar'}, BT_PAINEL], 'Quer encerrar todas as sessões do painel?')
         return
     n = acesso.sessoes_ativas()
-    print(f"{plural(n, 'sessão aberta', 'sessões abertas')} no painel. Abrir pelo chat (`career-map`) já entra; a sessão "
+    print(f"{plural(n, 'sessão aberta', 'sessões abertas')} no painel. Abrir pelo chat (`painel`) já entra; a sessão "
           'dura 30 dias sem uso. "Sair", no painel, encerra só aquele navegador.')
     botoes([BT_PAINEL, {'rotulo': 'Sair de todos', 'descricao': 'encerra todas as sessões do painel',
                         'rodar': 'acesso sair-de-todos'}], 'Quer abrir o painel ou encerrar as sessões?')
@@ -1408,13 +1410,17 @@ def cmd_privacidade(valor: str, restantes: list[str]) -> None:
 
 # ------------------------------------------------------------------ main
 COMANDOS = [
-    'hoje', 'triage', 'trajetoria', 'next-level', 'rota',
-    'entregas', 'entrega', 'acender-entrega', 'feedback-progress', 'feedback-skills-opportunities', 'identidade',
+    'hoje', 'triagem', 'trajetoria', 'rota',
+    'entregas', 'entrega', 'acender-entrega', 'sessao', 'identidade',
     'leituras', 'analises', 'foco', 'agente', 'responder', 'pendentes',
     'avancos', 'centelhas', 'acoes', 'fazer', 'converter', 'prompt', 'registrar', 'confirmar', 'descartar', 'restaurar',
     'subir', 'acender', 'trecho', 'pedido', 'dividir', 'dividir-todos',
-    'dossie', 'fila', 'enviar', 'career-map', 'modo', 'modelo', 'acesso', 'privacidade', 'diagnostico', 'configurar',
+    'dossie', 'fila', 'enviar', 'painel', 'modo', 'modelo', 'acesso', 'privacidade', 'diagnostico', 'configurar',
 ]
+# Nomes em inglês de antes da padronização (01/12/2026): continuam aceitos para não quebrar regras já instaladas.
+APELIDOS = {'career-map': 'painel', 'triage': 'triagem', 'feedback-skills-opportunities': 'sessao',
+            'feedback-progress': 'entregas', 'next-level': 'trajetoria'}
+COMANDOS += list(APELIDOS)
 # Nomes de estado de antes das centelhas: ainda entendidos em `--estado`.
 ESTADO_LEGADO = {'sugerido': 'apagada', 'sugeridas': 'apagada', 'na_fila': 'convertendo', 'em_andamento': 'convertendo',
                  'conquistado': 'propria', 'descartado': 'descartada', 'abertas': 'converter',
@@ -1479,7 +1485,7 @@ def cmd_configurar(args, entrada_path: Path) -> None:
         botoes([BT_PAINEL], 'Completar depois?')
         return
     print('\nTudo pronto para a triagem.')
-    botoes([{'rotulo': 'Fazer a triagem', 'descricao': 'ler currículo, GitHub e commits', 'rodar': 'triage'}, BT_PAINEL],
+    botoes([{'rotulo': 'Fazer a triagem', 'descricao': 'ler currículo, GitHub e commits', 'rodar': 'triagem'}, BT_PAINEL],
            'Próximo passo?')
 
 
@@ -1501,8 +1507,8 @@ def cmd_diagnostico() -> None:
     print('Triagem/plano: ' + ('existe' if tem_plano else 'ainda não feita'))
     print('git: ' + ('encontrado' if shutil.which('git') else 'NÃO encontrado no PATH'))
     proximo = ({'rotulo': 'Ver hoje', 'descricao': 'onde você está e o próximo passo', 'rodar': 'hoje'} if tem_plano
-               else {'rotulo': 'Fazer a triagem', 'descricao': 'ler currículo, GitHub e commits', 'rodar': 'triage'})
-    botoes([{'rotulo': 'Abrir o painel', 'descricao': 'mapa completo no navegador', 'rodar': 'career-map'}, proximo],
+               else {'rotulo': 'Fazer a triagem', 'descricao': 'ler currículo, GitHub e commits', 'rodar': 'triagem'})
+    botoes([{'rotulo': 'Abrir o painel', 'descricao': 'mapa completo no navegador', 'rodar': 'painel'}, proximo],
            'Como seguimos?')
 
 
@@ -1583,6 +1589,7 @@ def _main() -> None:
     ap.add_argument('--com-historico', action='store_true', help='configurar: pode ler o histórico do Claude Code e do Codex')
     ap.add_argument('--verbose', action='store_true', help='mostra o rodapé técnico (tempo, memória e tokens das chamadas)')
     args, restantes = ap.parse_known_args()
+    args.comando = APELIDOS.get(args.comando, args.comando)
     global VERBOSE
     VERBOSE = bool(args.verbose)
 
@@ -1721,7 +1728,7 @@ def _main() -> None:
         cmd_privacidade(args.valor, restantes)
         return
 
-    if args.comando == 'career-map':
+    if args.comando == 'painel':
         abrir_painel()
         return
 
@@ -1733,17 +1740,17 @@ def _main() -> None:
         cmd_configurar(args, entrada_path)
         return
 
-    if args.comando == 'triage':
+    if args.comando == 'triagem':
         if not entrada_path.exists():
             print('## Luzia · Triagem')
             print('Antes da triagem, conte onde você está, aonde quer chegar e em qual repositório trabalha.')
-            print('Siga o roteiro do comando /luzia:triage, que grava isso com `configurar`.')
+            print('Siga o roteiro do comando /luzia:triagem, que grava isso com `configurar`.')
             botoes([BT_PAINEL], 'Configurar agora?')
             return
         try:
             plan, rec, hits = execute_triage(entrada_path, rotulo=rotulo, save_state=not args.salvar_json)
         except Exception as e:
-            arquivos.registrar_erro('cli triage', e)
+            arquivos.registrar_erro('cli triagem', e)
             print('## Luzia · Triagem não rodou')
             print(modelo.resumo_erro(e) + '.')
             print('Nada foi perdido. Confira o modelo e a chave com /luzia:diagnostico e tente de novo.')
@@ -1758,7 +1765,7 @@ def _main() -> None:
         try:
             completar_meta(rotulo + '-meta')
         except Exception as e:  # a triagem já valeu; sem completar, os prismas ficam com o que vieram (alvo padrão)
-            arquivos.registrar_erro('cli triage completar meta', e)
+            arquivos.registrar_erro('cli triagem completar meta', e)
         incompletos = prismas_com_meta_curta()
         state = pipeline.load_state()
         plan = state.get('plano', {})
@@ -1789,7 +1796,7 @@ def _main() -> None:
         botoes([bt_feixe(a) for a in primeiros] + bts_inc + [BT_TRAJETORIA, BT_PAINEL], 'Próximo passo?')
         return
 
-    if args.comando == 'feedback-skills-opportunities':
+    if args.comando == 'sessao':
         resp, rec, hits = daily_call(entrada_path, rotulo)
         plan = pipeline.load_state().get('plano', {})
         sessao = [a for a in acoes.todas(plan) if a['origem'] == 'sessão']
@@ -1807,11 +1814,11 @@ def _main() -> None:
     state = pipeline.load_state()
     plan = state.get('plano', {})
     if not plan:
-        print('A Luzia ainda não fez a triagem. Rode /luzia:triage.')
+        print('A Luzia ainda não fez a triagem. Rode /luzia:triagem.')
         botoes([BT_PAINEL])
         return
 
-    if args.comando in ('entregas', 'feedback-progress'):
+    if args.comando == 'entregas':
         cmd_entregas(args, state)
         return
 
@@ -1866,7 +1873,7 @@ def _main() -> None:
         hoje(plan, state)
         return
 
-    if args.comando in ('trajetoria', 'next-level', 'rota'):
+    if args.comando in ('trajetoria', 'rota'):
         with trajetoria.abrir() as con:
             versoes = trajetoria.versoes(con)
             ver_atual = versoes[-1]['numero'] if versoes else 1

@@ -19,6 +19,7 @@ import json
 import re
 import sqlite3
 import subprocess
+import time
 import unicodedata
 from collections import Counter
 from datetime import datetime, timedelta
@@ -67,13 +68,24 @@ def casa_identidade(identidade: str, nome: str, mail: str) -> bool:
     return bool(pal) and set(pal) <= set(_palavras(nome))
 
 
+# O painel pede o estado a cada 4 s: a configuração do git muda raramente, então fica guardada por um minuto.
+_CONFIG_GIT: dict[tuple[str, str], tuple[float, str]] = {}
+CONFIG_GIT_VALIDADE_S = 60
+
+
 def _git_config(repo: Path | None, chave: str) -> str:
     if repo is None:
         return ''
+    marca = (str(repo), chave)
+    guardado = _CONFIG_GIT.get(marca)
+    if guardado is not None and time.monotonic() - guardado[0] < CONFIG_GIT_VALIDADE_S:
+        return guardado[1]
     try:
-        return _git(repo, 'config', '--get', chave).strip()
+        valor = _git(repo, 'config', '--get', chave).strip()
     except (subprocess.CalledProcessError, OSError):
-        return ''
+        valor = ''
+    _CONFIG_GIT[marca] = (time.monotonic(), valor)
+    return valor
 
 
 def _entrada_autor() -> list[str]:
@@ -126,7 +138,8 @@ def _assinatura(repo: Path, ids: list[str]) -> str:
 # ------------------------------------------------------------------ leitura do git
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(['git', '-C', str(repo), '-c', 'core.quotepath=false', *args],
-                          capture_output=True, text=True, encoding='utf-8', errors='replace', check=True).stdout
+                          capture_output=True, text=True, encoding='utf-8', errors='replace', check=True,
+                          **arquivos.sem_janela()).stdout
 
 
 def _ler(repo: Path, *args: str, numstat: bool = True) -> list[dict]:

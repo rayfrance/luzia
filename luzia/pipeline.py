@@ -146,11 +146,11 @@ def version() -> str:
     try:
         sha = subprocess.run(
             ['git', '-C', str(ROOT), 'rev-parse', '--short', 'HEAD'],
-            capture_output=True, text=True, check=True,
+            capture_output=True, text=True, check=True, **arquivos.sem_janela(),
         ).stdout.strip()
         dirty = subprocess.run(
             ['git', '-C', str(ROOT), 'status', '--porcelain', '--', 'luzia'],
-            capture_output=True, text=True,
+            capture_output=True, text=True, **arquivos.sem_janela(),
         ).stdout.strip()
         return sha + ('+dirty' if dirty else '')
     except Exception:  # cópia instalada pelo marketplace não tem git: vale a versão do plugin

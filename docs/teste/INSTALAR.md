@@ -64,7 +64,7 @@ Ele confere Python, pasta de dados, modelo e git. SDK e chave só importam se vo
 6. Abra o painel:
 
 ```
-/luzia:career-map
+/luzia:painel
 ```
 
 Ele abre em http://127.0.0.1:8501, já com a sua sessão aberta. O provedor **Seu agente (Claude Code)** já vem escolhido: não precisa colar nada. Se quiser que o painel aja sozinho, em **Ajustes › Modelo** escolha o **Provedor** da sua chave, o **Modelo** (em "Outro…" você digita o nome exato do site do provedor), cole a chave e clique em **Testar** (ele salva e testa, em no máximo 30 s). A chave fica só nesta máquina (na pasta de dados) e nunca passa pelo chat.
@@ -72,7 +72,7 @@ Ele abre em http://127.0.0.1:8501, já com a sua sessão aberta. O provedor **Se
 7. Faça a triagem:
 
 ```
-/luzia:triage
+/luzia:triagem
 ```
 
 A Luzia faz uma entrevista curta: onde você está, aonde quer chegar, em quanto tempo, qual repositório de trabalho, qual e-mail aparece nos seus commits, currículo e GitHub (opcionais) e se pode ler o histórico do Claude Code e do Codex (só com o seu sim). Depois monta a sua trajetória e pede pelo menos 3 centelhas para cada prisma (costuma levar de 1 a 4 minutos; com o modelo da sessão, o agente abre um subagente para gerar cada resposta, e com o Gemini sobrecarregado a Luzia tenta de novo e usa um modelo reserva sozinha). Se o modelo falhar para algum prisma, ele fica com menos centelhas, e a Luzia avisa em Hoje e na Trajetória e oferece acender mais.
@@ -123,7 +123,7 @@ Em painel › Ajustes › Foco:
 ## Comandos principais
 
 - `/luzia:hoje`: ponto de partida.
-- `/luzia:career-map`: abre o painel.
+- `/luzia:painel`: abre o painel.
 - `/luzia:centelhas`: lista e filtra suas centelhas.
 - `/luzia:converter <id>` e `/luzia:fazer <id>`: iniciam ou continuam uma conversão.
 - `/luzia:confirmar <id>`: o seu sim.
@@ -133,7 +133,7 @@ Em painel › Ajustes › Foco:
 
 | Sintoma | O que fazer |
 |---|---|
-| "Luzia desligada" no painel | Rode `/luzia:career-map` de novo. |
+| "Luzia desligada" no painel | Rode `/luzia:painel` de novo. |
 | Porta 8501 ocupada | Feche o outro painel aberto. |
 | "A Luzia precisa do modelo da sua sessão para seguir" | É normal: o agente gera a resposta com um subagente e segue sozinho. Se ele parar no meio, peça ao agente para retomar os pedidos pendentes da Luzia (ele roda `pendentes` e segue de onde parou; o pedido vale por 24 h). |
 | "chave sem permissão ou inválida" na triagem ou no Testar (só com chave) | Defina a chave em Ajustes › Modelo e clique em Testar. |
