@@ -1,12 +1,17 @@
 """CLI da Luzia (agnóstica de harness; no Claude Code é chamada pelos comandos /luzia:*).
 
-O jogo (docs/luzia-ux.md): centelhas (avanços, no código) valem lúmens; lúmens enchem os níveis de cada prisma (skill); os níveis formam a trajetória até a meta.
+O jogo (docs/specs/2026-11-18-centelhas-conversao.md): centelhas (avanços, no código) valem lúmens; o progresso de um
+prisma (skill) é o lm das centelhas de luz própria sobre o lm de todas as centelhas da meta; o loop central é converter
+luz refletida em própria (a Luzia guia, a pessoa explica, a Luzia confirma, a pessoa dá o sim).
 - `hoje`, `triage`, `trajetoria` (`next-level`/`rota`), `entregas` (`feedback-progress`), `entrega <id>`,
   `acender-entrega <id>`, `identidade`, `leituras` (`analises`),
   `feedback-skills-opportunities`
-- `avancos` (`acoes`), `fila`, `fazer`/`prompt`/`revisitar <id>`, `registrar <id> --nota --resumo`, `descartar <id> --motivo`, `restaurar <id>`, `enviar <id>`
+- `centelhas [--estado converter|propria|apagada|todas]` (`avancos`, `acoes`), `fila`, `fazer`/`converter`/`prompt <id>`,
+  `registrar <id> --nota --resumo` (a Luzia avalia), `confirmar <id>` (o sim: vira luz própria), `descartar <id> --motivo`,
+  `restaurar <id>`, `enviar <id>`
 - `foco --prompt-arquivo F | --arquivos P... [--cwd D] [--sessao S]` (foco sem hooks, para Antigravity, Codex e Cursor)
-- `subir <prisma>`, `nivel <prisma> <N>`, `acender <prisma>` (`trecho`), `pedido <subacao> ...`, `dividir <prisma>` / `dividir-todos` (um prisma por habilidade), `dossie`, `cartao`, `guardar`, `career-map`, `modo`, `modelo`
+- `subir` (explica a mudança), `acender <prisma>` (`trecho`), `pedido <subacao> ...`, `dividir <prisma>` / `dividir-todos`
+  (um prisma por habilidade), `dossie`, `career-map`, `modo`, `modelo`
 - `acesso [sair-de-todos]` (sessões do painel; `career-map` já entra logado),
   `privacidade [mascarar-modelo on|off]` (mascarar ou não o que vai ao modelo; padrão: desligado)
 """
@@ -35,9 +40,50 @@ MODOS = ('ativo', 'passivo', 'sob_demanda')
 CLI = arquivos.CLI
 
 
-def espectro_txt(nivel: int, total: int = 5) -> str:
-    n = max(0, min(total, int(nivel or 0)))
-    return '▰' * n + '▱' * (total - n)
+LARGURA_BARRA = 12
+GLIFOS_LUZ = {'propria': '█', 'convertendo': '▓', 'refletida': '▒', 'apagada': '░'}
+
+
+def barra_luz_txt(propria: float = 0, convertendo: float = 0, refletida: float = 0, apagada: float = 0,
+                  largura: int = LARGURA_BARRA) -> str:
+    """Barra de luz em texto: um glifo por estado (█ própria, ▓ convertendo, ▒ refletida, ░ por acender), cada trecho
+    proporcional ao lm. O estado nunca depende só de cor. `refletida` aqui é só a luz refletida ainda não em conversão."""
+    partes = [('propria', propria), ('convertendo', convertendo), ('refletida', refletida), ('apagada', apagada)]
+    partes = [(k, max(0.0, float(v or 0))) for k, v in partes]
+    tot = sum(v for _, v in partes)
+    if tot <= 0:
+        return GLIFOS_LUZ['apagada'] * largura
+    exatos = {k: v / tot * largura for k, v in partes}
+    n = {k: int(x) for k, x in exatos.items()}
+    for k, v in partes:  # quem tem lm aparece com pelo menos 1 glifo
+        if v > 0 and n[k] == 0:
+            n[k] = 1
+    while sum(n.values()) < largura:  # o resto vai a quem tem a maior parte fracionária
+        k = max((k for k, v in partes if v > 0), key=lambda k: exatos[k] - n[k])
+        n[k] += 1
+    while sum(n.values()) > largura:
+        k = max(n, key=lambda k: n[k])
+        n[k] -= 1
+    return ''.join(GLIFOS_LUZ[k] * n[k] for k, _ in partes)
+
+
+def _barra_alvo(contado: int, convertendo: int, refletida: int, alvo: int, largura: int) -> str:
+    """Barra rumo ao alvo: própria contada, convertendo e refletida; o resto do alvo fica por acender."""
+    resto = max(0, (alvo or 0) - contado - convertendo - refletida)
+    return barra_luz_txt(contado, convertendo, refletida, resto, largura)
+
+
+def barra_de(p: dict, largura: int = LARGURA_BARRA) -> str:
+    """Barra de um prisma de `jogo.luz` rumo ao alvo (a chave `refletida` dele já inclui o que está convertendo)."""
+    conv = p.get('convertendo', 0)
+    alvo = p.get('alvo_lm') or p.get('tot') or (p.get('propria', 0) + p.get('refletida', 0) + p.get('apagada', 0))
+    return _barra_alvo(p.get('contado', p.get('propria', 0)), conv, max(0, p.get('refletida', 0) - conv), alvo, largura)
+
+
+def barra_total(t: dict, largura: int = LARGURA_BARRA) -> str:
+    e = t.get('por_estado') or {}
+    return _barra_alvo(t.get('contado', e.get('propria', 0)), e.get('convertendo', 0), e.get('refletida', 0),
+                       t.get('alvo_lm', t.get('tot', 0)), largura)
 
 
 # ------------------------------------------------------------------ entradas e redação
@@ -53,19 +99,21 @@ def make_redactor(cfg: dict) -> Redactor:
     return pipeline.redator_modelo()
 
 
-def base_triagem(mascarado: bool) -> str:
-    """Rótulo da base da triagem: diz se o envio ao modelo saiu mascarado (interruptor `mascarar_modelo`) ou real."""
-    return ('sua entrada, currículo, commits e histórico autorizados'
-            + (' (mascarados antes do envio ao modelo)' if mascarado else ''))
+def base_triagem(mascarado: bool, cfg: dict | None = None) -> str:
+    """Rótulo da base da triagem: só as fontes que a pessoa deu (`entrada.json`) e se o envio saiu mascarado."""
+    if cfg is None:
+        fontes = ['sua entrada', 'currículo', 'commits', 'histórico autorizado']
+    else:
+        fontes = ['sua entrada'] + [nome for nome, tem in (
+            ('currículo', cfg.get('cv_pdf')), ('LinkedIn', cfg.get('linkedin_pdf')), ('GitHub', cfg.get('github')),
+            ('commits', cfg.get('repo')),
+            ('histórico das IAs', cfg.get('incluir_historico_ia') is True)) if tem]
+    texto = ', '.join(fontes[:-1]) + ' e ' + fontes[-1] if len(fontes) > 1 else fontes[0]
+    return texto + (' (mascarados antes do envio ao modelo)' if mascarado else '')
 
 
 def skills_summary(plan: dict) -> list[dict]:
-    autoaval = jogo.autoavaliacao()
-    return [
-        {'nome': s['nome'], 'nivel': autoaval.get(s['nome'], s.get('autoavaliacao') or s.get('luzia_sugere')),
-         'alvo': s.get('alvo')}
-        for s in plan.get('skills', [])
-    ]
+    return [{'nome': p['nome'], 'avanco_pct': p['pct'], 'alvo_lm': p['alvo_lm']} for p in jogo.luz(plan)['prismas']]
 
 
 # ------------------------------------------------------------------ chamadas ao modelo
@@ -84,8 +132,9 @@ def execute_triage(entrada_path: Path, rotulo: str = 'plugin-triage', save_state
             inputs['github_data'] = triage.github_profile(cfg['github'])
         except Exception:
             inputs['github_data'] = {}
-    if cfg.get('incluir_historico_ia', True):
-        inputs['ai_history'] = triage.shared_ai_history(vault_dir=Path(cfg['vault']) if cfg.get('vault') else None)
+    if cfg.get('incluir_historico_ia') is True:  # só com o sim explícito da pessoa (`configurar --com-historico`)
+        inputs['ai_history'] = triage.shared_ai_history(vault_dir=Path(cfg['vault']) if cfg.get('vault') else None,
+                                                        repo_dir=Path(cfg['repo']) if cfg.get('repo') else None)
     else:
         inputs['ai_history'] = {}
 
@@ -124,34 +173,119 @@ def daily_call(entrada_path: Path, rotulo: str) -> tuple[dict, dict, dict]:
     return result.plan, record, dict(redactor.hits)
 
 
-def gerar_trecho(skill: str, rotulo: str = 'cmd-trecho') -> dict:
-    """Acende 3 avanços novos para um prisma (depois de subir um nível ou quando ele fica sem avanço aberto)."""
-    pipeline.load_env()
-    plan = pipeline.load_state().get('plano', {})
-    skill = jogo.skill_de(skill, plan)
-    nv = jogo.niveis(plan).get(skill)
-    if not nv:
-        return {'erro': 'prisma não encontrado na sua trajetória'}
-    if nv['nivel'] >= nv['meta']:
-        return {'erro': 'este prisma já está na meta'}
+def sem_centelha(args) -> str:
+    """Mensagem para id vazio (como usar) ou inexistente."""
+    if not args.valor:
+        return f'Use: {args.comando} <id> (o id aparece em /luzia:centelhas).'
+    return f'Centelha {args.valor} não encontrada. Os ids aparecem em /luzia:centelhas e no painel (aba Centelhas).'
+
+
+def nota_valida(bruta) -> int | None:
+    """Nota da rubrica: inteiro de 0 a 4; qualquer outra coisa é None."""
+    try:
+        n = int(str(bruta).strip())
+    except (TypeError, ValueError):
+        return None
+    return n if 0 <= n <= 4 else None
+
+
+def _pedir_centelhas(plan: dict, skill: str, pct: int, rotulo: str) -> tuple[list[dict], dict]:
+    """Uma chamada ao modelo: 3 centelhas novas para o prisma (só lê; quem chama grava o trecho)."""
     t0 = time.perf_counter()
     s = next((x for x in plan.get('skills', []) if x['nome'] == skill), {})
     existentes = [f for f in acoes.todas(plan, descartados=True) if (f.get('skill_plano') or f.get('skill')) == skill]
     payload = {
         'objetivo': plan.get('aonde_quer_chegar', {}),
-        'skill': {'nome': skill, 'nivel': nv['nivel'], 'para': nv['nivel'] + 1, 'meta': nv['meta'], 'evidencia': s.get('evidencia', '')},
+        'skill': {'nome': skill, 'luz_propria_pct': pct, 'evidencia': s.get('evidencia', '')},
         'feixes_existentes': [{'titulo': f.get('titulo'), 'estado': f.get('estado')} for f in existentes],
         'feixes_descartados_pela_pessoa': [m for m in jogo.motivos_descartados() if jogo.skill_de(m.get('skill') or '', plan) == skill],
     }
     result, record = pipeline.run_plan(payload, prep_seconds=time.perf_counter() - t0, label=rotulo,
                                        schema=planner.TRECHO_SCHEMA,
-                                       intro='Trajetória salva da pessoa e o prisma que precisa de 3 novos avanços:')
+                                       intro='Trajetória salva da pessoa e o prisma que precisa de 3 novas centelhas:')
     novas = [a for a in result.plan.get('acoes', []) if isinstance(a, dict) and a.get('titulo')][:3]
+    for a in novas:  # a centelha é do prisma pedido, uma habilidade só, mesmo que o modelo escreva outro nome
+        a['skill'] = skill
+    return novas, record
+
+
+META_MINIMA = 3  # toda meta nasce com pelo menos 3 centelhas por prisma (o alvo é o lm delas)
+
+
+def prismas_com_meta_curta(plan: dict | None = None) -> list[str]:
+    """Prismas ativos com menos de 3 centelhas da meta (sem contar as do chat e as descartadas)."""
+    plan = plan if plan is not None else pipeline.load_state().get('plano', {})
+    jogo.sincronizar(plan)
+    with trajetoria.abrir() as con:
+        n_meta = {r['prisma']: int(r['n']) for r in con.execute(
+            "SELECT prisma, COUNT(*) AS n FROM avanco WHERE estado != 'descartada' AND COALESCE(origem, '') != 'chat' "
+            'AND prisma IS NOT NULL GROUP BY prisma')}
+        return [n for n in jogo.ativos(plan, con) if n_meta.get(n, 0) < META_MINIMA]
+
+
+def aviso_meta_curta(plan: dict) -> tuple[str | None, dict | None]:
+    """Lembrete das metas curtas (a triagem pode não completá-las quando o modelo falha): a linha e o botão de acender."""
+    curtos = prismas_com_meta_curta(plan)
+    if not curtos:
+        return None, None
+    nomes = ', '.join(nome_prisma(n) for n in curtos)
+    linha = (f"◐ {plural(len(curtos), 'prisma está', 'prismas estão')} com menos de 3 centelhas na meta: {nomes}. "
+             'Acender mais dá outros caminhos até o alvo, sem mudar o alvo nem o seu %.')
+    return linha, {'rotulo': f'Acender 3 de {nome_prisma(curtos[0])}', 'descricao': 'meta com poucas centelhas · ~10 s',
+                   'rodar': f"acender '{curtos[0]}'"}
+
+
+def completar_meta(rotulo: str = 'triage-meta') -> list[str]:
+    """Depois da triagem: completa os prismas com menos de 3 centelhas da meta e fixa os alvos de novo.
+
+    As chamadas ao modelo saem em paralelo (uma por prisma) e o plano é gravado uma vez só no fim. Um prisma que
+    falhar fica com o que tem (o alvo padrão cobre quem ficar sem nenhuma). Devolve os prismas completados.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    plan = pipeline.load_state().get('plano', {})
+    faltam = prismas_com_meta_curta(plan)
+
+    def pedir(skill: str):
+        try:
+            return skill, *_pedir_centelhas(plan, skill, 0, rotulo)
+        except Exception as e:  # sem rede ou resposta ruim: segue sem este prisma, o erro fica registrado
+            arquivos.registrar_erro('completar meta', e)
+            return skill, [], None
+
+    feitos, trechos, record = [], list(plan.get('trechos', [])), None
+    if faltam:
+        with ThreadPoolExecutor(max_workers=min(2, len(faltam))) as ex:  # 2: cabe no limite por minuto de chaves gratuitas
+            for skill, novas, rec in ex.map(pedir, faltam):
+                if novas and rec:
+                    trechos.append({'skill': skill, 'quando': rec['quando'], 'acoes': novas})
+                    feitos.append(skill)
+                    record = rec
+    if record:
+        pipeline.update_state({'trechos': trechos}, record)
+        plan = pipeline.load_state().get('plano', {})
+        jogo.sincronizar(plan)
+    with trajetoria.abrir() as con:
+        jogo.fixar_alvos(con, plan, refazer=True, meta_curta_padrao=True)  # a triagem define a trajetória
+    return feitos
+
+
+def gerar_trecho(skill: str, rotulo: str = 'cmd-trecho') -> dict:
+    """Acende 3 centelhas novas para um prisma (quando ele fica sem centelha aberta ou a pessoa pede mais).
+
+    Nascem `apagada`; o valor em lm é calculado uma vez, quando entram no catálogo (`jogo.sincronizar`)."""
+    pipeline.load_env()
+    plan = pipeline.load_state().get('plano', {})
+    skill = jogo.skill_de(skill, plan)
+    p = jogo.luz(plan)['por_prisma'].get(skill)
+    if not p:
+        return {'erro': 'prisma não encontrado na sua trajetória'}
+    if p['na_meta']:
+        return {'erro': 'este prisma já chegou ao alvo da meta'}
+    novas, record = _pedir_centelhas(plan, skill, p['pct'], rotulo)
     if not novas:
         return {'erro': 'o modelo não devolveu centelhas; tente de novo'}
-    for a in novas:  # o avanço é do prisma pedido, uma habilidade só, mesmo que o modelo escreva outro nome
-        a['skill'] = skill
-    trechos = plan.get('trechos', []) + [{'skill': skill, 'para': nv['nivel'] + 1, 'quando': record['quando'], 'acoes': novas}]
+    trechos = plan.get('trechos', []) + [{'skill': skill, 'quando': record['quando'], 'acoes': novas}]
     pipeline.update_state({'trechos': trechos}, record)
     plan = pipeline.load_state().get('plano', {})
     ids = {acoes.aid('trecho', skill + a.get('titulo', '')) for a in novas}
@@ -159,12 +293,8 @@ def gerar_trecho(skill: str, rotulo: str = 'cmd-trecho') -> dict:
     return {'skill': skill, 'prisma': skill, 'feixes': gerados, 'avancos': gerados, 'record': record}
 
 
-
-ABERTOS = ('sugerido', 'na_fila', 'em_andamento')
-
-
 def acender_entrega(entrega_id: int, rotulo: str = 'cmd-acender-entrega') -> dict:
-    """2 avanços ligados a uma entrega: P3 (explicar o conceito aplicado) e P4 (defender a decisão e as alternativas).
+    """2 centelhas ligadas a uma entrega, nascem luz refletida: P3 (explicar o conceito aplicado) e P4 (defender a decisão e as alternativas).
 
     Uma chamada ao modelo só com os fatos da entrega (título, período, arquivos/áreas, prismas atravessados; mascarados
     no envio se `mascarar_modelo` estiver ligado).
@@ -177,11 +307,11 @@ def acender_entrega(entrega_id: int, rotulo: str = 'cmd-acender-entrega') -> dic
         det = entregas.detalhe(con, int(entrega_id), incluir_leitura=False)
         if det is None:
             return {'erro': 'entrega não encontrada'}
-        nv = jogo.niveis(plan, con)
-        prismas = [p for p in det['prismas'] if p['prisma'] in nv]
+        prog = jogo.luz(plan, con)['por_prisma']
+        prismas = [p for p in det['prismas'] if p['prisma'] in prog]
         if not prismas:
             return {'erro': 'esta entrega não atravessa nenhum prisma ativo da sua trajetória'}
-        abertos = [a for a in det['avancos_feitos'] if a.get('dimensao') in ('P3', 'P4') and a.get('estado') in ABERTOS]
+        abertos = [a for a in det['avancos_feitos'] if a.get('dimensao') in ('P3', 'P4') and a.get('estado') in jogo.ABERTOS]
         if {a['dimensao'] for a in abertos} >= {'P3', 'P4'}:
             return {'erro': 'esta entrega já tem centelhas P3 e P4 abertas', 'avancos': abertos, 'entrega': det}
         titulo = det['titulo']
@@ -205,7 +335,7 @@ def acender_entrega(entrega_id: int, rotulo: str = 'cmd-acender-entrega') -> dic
         return {'erro': 'o modelo não devolveu as 2 centelhas; tente de novo', 'entrega': det}
     p3, p4 = brutas[0], brutas[1]  # pelo esquema: a primeira é a P3 e a segunda a P4 (a posição manda)
     nomes_entrega = [p['prisma'] for p in prismas]
-    nomes = list(nv)
+    nomes = list(prog)
     quando = jogo.agora()
     ids = []
     with trajetoria.abrir() as con, banco.transacao(con):
@@ -214,9 +344,10 @@ def acender_entrega(entrega_id: int, rotulo: str = 'cmd-acender-entrega') -> dic
             prisma = prisma if prisma in nomes_entrega else nomes_entrega[0]
             novo = {**a, 'titulo': str(a['titulo']).strip()[:120], 'dimensao': dim,
                     'skill': prisma, 'skill_plano': prisma, 'origem': 'entrega', 'entrega': titulo,
-                    'entrega_id': int(det['id']), 'estado': 'sugerido', 'criado_em': quando}
+                    'entrega_id': int(det['id']), 'estado': 'refletida', 'criado_em': quando,
+                    'onde': f"entrega #{det['id']}"}  # o agente aplicou o conceito nesta entrega: a luz nasce refletida
             novo['id'] = acoes.aid('entrega', f"{det['id']}|{dim}|{novo['titulo']}")
-            novo['valor_lm'], novo['conta'] = jogo.valor(novo, plan, nv, nomes)
+            novo['valor_lm'], novo['conta'] = jogo.valor(novo, plan, prog, nomes)
             jogo._inserir_avanco(con, novo)
             ids.append(novo['id'])
     with trajetoria.abrir() as con:
@@ -228,12 +359,6 @@ def acender_entrega(entrega_id: int, rotulo: str = 'cmd-acender-entrega') -> dic
 # Voz (ux/auditoria.md): números antes de palavras, plural correto, nome curto do prisma, botões com verbo.
 VERBOSE = False  # `--verbose`: mostra o rodapé técnico (tempo, memória, tokens) depois de cada chamada ao modelo
 MESES = ('jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez')
-
-
-def bar(value, total: int = 5, width: int = 5) -> str:
-    value = max(0, min(total, int(value or 0)))
-    filled = round(value / total * width)
-    return '█' * filled + '░' * (width - filled)
 
 
 def footer(rec: dict, hits: dict | None = None) -> None:
@@ -308,52 +433,78 @@ def botoes(itens: list[dict], pergunta: str = 'Próximo passo?') -> None:
     print('LUZIA_BOTOES=' + json.dumps(lista[:3], ensure_ascii=False))
 
 
-def bt_feixe(f: dict, prefixo: str = 'Acender: ') -> dict:
+def bt_feixe(f: dict, prefixo: str | None = None) -> dict:
+    """Botão que abre a centelha (`fazer`): continuar quando já converte, converter quando é luz refletida, acender no resto."""
+    if prefixo is None:
+        prefixo = {'convertendo': 'Continuar: ', 'refletida': 'Converter: '}.get(f.get('estado'), 'Acender: ')
     return {'rotulo': prefixo + titulo_curto(f.get('titulo', '')),
             'descricao': f"{f.get('tipo', '')} · {nome_prisma(f.get('skill_plano') or f.get('skill', ''))} · "
                          f"{f.get('duracao_min', '?')} min · {f.get('valor_lm')} lm",
             'rodar': f"fazer {f['id']}"}
 
 
+def bt_confirmar(f: dict) -> dict:
+    return {'rotulo': 'Acender luz própria', 'descricao': f"{f.get('valor_lm')} lm · {titulo_curto(f.get('titulo', ''), 30)}",
+            'rodar': f"confirmar {f['id']}"}
+
+
+def bt_converter(f: dict) -> dict:
+    """O botão certo para a centelha: o sim da pessoa quando a Luzia já confirmou, senão continuar ou converter."""
+    return bt_confirmar(f) if f.get('estado') == 'convertendo' and f.get('confirmada_em') else bt_feixe(f)
+
+
 BT_PAINEL = {'rotulo': 'Abrir painel', 'descricao': 'mapa completo no navegador', 'rodar': 'career-map'}
-BT_TRAJETORIA = {'rotulo': 'Ver trajetória', 'descricao': 'níveis por prisma', 'rodar': 'trajetoria'}
+BT_TRAJETORIA = {'rotulo': 'Ver trajetória', 'descricao': 'luz própria de cada prisma', 'rodar': 'trajetoria'}
+BT_CONVERTER = {'rotulo': 'Ver centelhas para converter', 'descricao': 'luz refletida e conversões em curso',
+                'rodar': 'centelhas --estado converter'}
+
+
+def bt_ver_converter(plan: dict) -> dict | None:
+    """O botão "Ver centelhas para converter" só quando há alguma: com zero, ele levaria a uma lista vazia."""
+    return BT_CONVERTER if any(f['estado'] in jogo.PARA_CONVERTER for f in acoes.todas(plan)) else None
 
 
 def proximos_botoes(plan: dict, excluir: set | tuple = ()) -> list[dict]:
-    """O que faz sentido agora, em ordem: subir nível pronto, continuar, fila, revisitar, acender, próximo avanço."""
-    r = jogo.rota(plan)
+    """O que faz sentido agora, em ordem: continuar a conversão, converter luz refletida, acender, próxima por acender."""
     lista = [f for f in acoes.todas(plan) if f['id'] not in excluir]
-    fila_ids = [x['id'] for x in acoes.fila()]
-    bts = [{'rotulo': f"Subir {nome_prisma(s['nome'])} para {s['proximo']}",
-            'descricao': f"{s['lm']} lm · {s['luz_propria']}% própria · você confirma",
-            'rodar': f'subir "{s["nome"]}"'} for s in r['skills'] if s['pronto'] and not s['na_meta']]
-    bts += [bt_feixe(f, 'Continuar: ') for f in lista if f['estado'] == 'em_andamento'][:1]
-    bts += [bt_feixe(f) for f in lista if f['id'] in fila_ids][:1]
-    bts += [{'rotulo': 'Revisitar: ' + titulo_curto(f.get('titulo', '')),
-             'descricao': f"vale +{(f.get('valor_lm') or 0) - (f.get('lm_ganho') or 0)} lm",
-             'rodar': f"fazer {f['id']}"} for f in lista if jogo.pode_revisitar(f)][:1]
-    compostos = [s['nome'] for s in r['skills'] if prismas.composto(s['nome'])]
+    bts = [bt_converter(f) for f in lista if f['estado'] == 'convertendo'][:1]
+    bts += [bt_feixe(f) for f in lista if f['estado'] == 'refletida'][:1]
+    prismas_luz = jogo.luz(plan)['prismas']
+    compostos = [p['nome'] for p in prismas_luz if prismas.composto(p['nome'])]
     if compostos:  # um prisma = uma habilidade: oferece separar os que juntam assuntos
-        bts.append({'rotulo': 'Separar prismas compostos',
-                    'descricao': f"{len(compostos)} juntam assuntos · nível e meta herdados",
+        bts.append({'rotulo': 'Separar prismas compostos', 'descricao': f"{len(compostos)} juntam assuntos · luz e meta herdadas",
                     'rodar': 'dividir-todos'})
-    abertos = {f.get('skill_plano') or f.get('skill') for f in lista if f['estado'] in ('sugerido', 'na_fila', 'em_andamento')}
-    bts += [{'rotulo': f"Acender 3 de {nome_prisma(s['nome'])}",
-             'descricao': f"para o nível {s['proximo']} · ~10 s",
-             'rodar': f'trecho "{s["nome"]}"'} for s in r['skills'] if not s['na_meta'] and s['nome'] not in abertos][:1]
-    bts += [bt_feixe(f) for f in lista if f['estado'] == 'sugerido']
+    abertos = {f.get('skill_plano') or f.get('skill') for f in lista if f['estado'] in jogo.ABERTOS}
+    bts += [{'rotulo': f"Acender 3 de {nome_prisma(p['nome'])}", 'descricao': 'sem centelha aberta · ~10 s',
+             'rodar': f"trecho '{p['nome']}'"} for p in prismas_luz if not p['na_meta'] and p['nome'] not in abertos][:1]
+    bts += [bt_feixe(f) for f in lista if f['estado'] == 'apagada']
     return bts or [BT_PAINEL]
 
 
-ESTADO_IC = {'conquistado': '✦', 'em_andamento': '◐', 'na_fila': '➤', 'sugerido': '○', 'descartado': '✕'}
+ESTADO_IC = {'propria': '✦', 'convertendo': '◐', 'refletida': '◑', 'apagada': '○', 'descartada': '✕'}
 
 
 def feixe_linha(f: dict) -> str:
-    extra = f" · nota {f.get('nota')}/4 · +{f.get('lm_ganho')} lm" if f.get('estado') == 'conquistado' else ''
-    tent = f" · {f.get('tentativas') + 1}ª tentativa" if f.get('tentativas') and f.get('estado') != 'conquistado' else ''
+    """Uma centelha em uma linha (para listas dentro de outras telas)."""
+    extra = f" · nota {f.get('nota')}/4" if f.get('estado') == 'propria' and f.get('nota') is not None else ''
+    tent = f" · {f.get('tentativas') + 1}ª tentativa" if f.get('tentativas') and f.get('estado') == 'convertendo' else ''
     sk = f.get('skill_plano') or f.get('skill', '')
     return (f"{ESTADO_IC.get(f.get('estado'), '○')} **{f.get('titulo', '')}** · {f.get('tipo', '')} · "
             f"{nome_prisma(sk)} · {f.get('duracao_min', '?')} min · {f.get('valor_lm', '?')} lm{extra}{tent} `#{f['id']}`")
+
+
+def centelha_txt(f: dict) -> str:
+    """Uma centelha em duas linhas: o estado com o título, depois tipo, prisma, lm e id."""
+    sk = f.get('skill_plano') or f.get('skill', '')
+    est = f.get('estado')
+    return (f"{ESTADO_IC.get(est, '○')} {jogo.ROTULO_ESTADO.get(est, '')} · **{f.get('titulo', '')}**\n"
+            f"  {f.get('tipo', '')} · {nome_prisma(sk)} · {f.get('valor_lm', '?')} lm · #{f['id']}")
+
+
+def onde_txt(f: dict) -> str:
+    if f.get('onde'):
+        return f"Apareceu em {f['onde']}"
+    return (origem_tag(f) or 'da meta').capitalize()
 
 
 def origem_tag(a: dict) -> str:
@@ -363,60 +514,57 @@ def origem_tag(a: dict) -> str:
         return 'da entrega'
     if a.get('da_triagem') or o in ('rota', 'triagem', 'entrega'):
         return 'da triagem'
-    if o in ('sessão', 'sessao', 'guardada', 'lampejo', 'cartao'):
+    if o in ('sessão', 'sessao', 'guardada', 'lampejo', 'cartao', 'chat'):
         return 'da sessão'
     return ''
 
 
 def oferecer(lista: list[dict], pergunta: str = 'Próximo passo?') -> None:
-    botoes([bt_feixe(a) for a in lista if a.get('estado') not in ('conquistado', 'descartado')] or [BT_PAINEL], pergunta)
+    botoes([bt_feixe(a) for a in lista if a.get('estado') not in ('propria', 'descartada')] or [BT_PAINEL], pergunta)
 
 
 def linha_rota(plan: dict, state: dict | None = None) -> dict:
-    r = jogo.rota(plan)
+    """A trajetória em uma linha: `Júnior 3 → Plena  ███▓▒▒░░░░░░  62% do caminho`."""
+    jogo.sincronizar(plan)  # as centelhas do plano entram no catálogo antes de somar a luz
+    t = jogo.luz(plan)
     ini, fim = pipeline.rotulos(state or pipeline.load_state())
-    luz = '━' * round(20 * r['pct'] / 100)
-    print(f"**Trajetória** {ini} {luz}◉{'─' * (20 - len(luz))} {fim} · **{r['niveis_feitos']} de {r['niveis_total']} níveis** · "
-          f"{numero(r['lm_total'])} lm · {r['luz_propria']}% própria")
-    return r
+    print(f"{ini} → {fim}  {barra_total(t)}  {t['pct']}% do caminho")
+    return t
 
 
-def falta_txt(s: dict) -> str:
-    """Só o que falta para subir (a regra inteira fica no painel, em "Como subir de nível")."""
-    if s.get('pronto'):
-        return 'pronto para subir'
-    falta = []
-    if s['lm'] < s['limiar']:
-        falta.append(f"{s['limiar'] - s['lm']} lm")
-    if s['luz_propria'] < int(jogo.MIN_PROPRIA * 100):
-        falta.append(f"luz própria ({s['luz_propria']}% de {int(jogo.MIN_PROPRIA * 100)}%)")
-    if s.get('feixes', 0) < jogo.MIN_FEIXES_DEGRAU:
-        falta.append(plural(jogo.MIN_FEIXES_DEGRAU - s.get('feixes', 0), 'centelha'))
-    return 'falta ' + ' · '.join(falta) if falta else 'pronto para subir'
+def prisma_linhas(p: dict) -> list[str]:
+    """Duas linhas por prisma: o nome com a barra e o avanço, depois o alvo, a composição e as oportunidades."""
+    out = [f"{nome_prisma(p['nome'])}  {barra_de(p)}  {p['pct']}%"]
+    composicao = f" · {p['luz_pct']}% da luz coletada é sua" if p.get('coletada') else ''
+    if p['na_meta']:
+        out.append(f"   Alvo alcançado · {p['propria']} lm de luz própria{composicao}")
+    elif not p['n']:
+        out.append(f"   0 de {p['alvo_lm']} lm do alvo · nenhuma centelha ainda: acenda 3 para começar")
+    else:
+        out.append(f"   {p['contado']} de {p['alvo_lm']} lm do alvo{composicao} · {p['n_converter']} para converter · "
+                   f"{plural(p['n_apagada'], 'oportunidade')}" + (' · meta por decidir' if p.get('meta_estado') == 'a_propor' else ''))
+    return out
 
 
-def rota_texto(plan: dict, state: dict | None = None) -> None:
-    r = linha_rota(plan, state)
+def rota_texto(plan: dict, state: dict | None = None) -> dict:
+    t = linha_rota(plan, state)
     with trajetoria.abrir() as con:
-        leit_map = {s['nome']: leituras.obter(con, 'prisma', s['nome']) for s in r['skills']}
-    for s in r['skills']:
-        esp = espectro_txt(s['nivel'])
-        if s['na_meta']:
-            print(f"   ✦ {nome_prisma(s['nome'])} `{esp}` {s['nivel']} de {s['meta']} · na meta")
-            continue
-        falta = f"**{falta_txt(s)}**" if s['pronto'] else falta_txt(s)
-        print(f"   {nome_prisma(s['nome'])} `{esp}` {s['nivel']} → {s['meta']} · {s['lm']}/{s['limiar']} lm · {falta}")
-        print('      ' + leitura_txt(leit_map.get(s['nome'])))
+        leit_map = {p['nome']: leituras.obter(con, 'prisma', p['nome']) for p in t['prismas']}
+    for p in t['prismas']:
+        for linha in prisma_linhas(p):
+            print(linha)
+        print('   ' + leitura_txt(leit_map.get(p['nome'])))
+    return t
 
 
 def base_resumo(alvo_tipo: str | None, base: dict | None) -> str:
     """Os fatos que fundamentaram uma leitura, em uma linha (o que vai depois de "base:")."""
     b = base if isinstance(base, dict) else {}
     if alvo_tipo == 'prisma':
-        lm = b.get('lumens') or {}
-        return (f"nível {b.get('nivel', '?')} de {b.get('meta', '?')}, {lm.get('total', 0)} lm "
-                f"({lm.get('propria', 0)} própria), "
-                f"{plural(len(b.get('avancos_conquistados') or []), 'centelha acesa', 'centelhas acesas')}, "
+        lz = b.get('luz') or {}
+        alvo = lz.get('alvo_lm', lz.get('tot', 0))
+        return (f"{lz.get('pct', 0)}% do alvo ({min(lz.get('propria', 0), alvo)} de {alvo} lm), "
+                f"{plural(len(b.get('avancos_conquistados') or []), 'centelha própria', 'centelhas próprias')}, "
                 f"{plural(b.get('entregas_total', 0), 'entrega')}")
     if alvo_tipo == 'entrega':
         f = b.get('fatos') or {}
@@ -483,7 +631,8 @@ def linhas_propriedade(prop: dict) -> list[str]:
     """P1–P4 de uma entrega com a base de cada nota (o mesmo que o painel mostra no detalhe)."""
     indice = prop.get('indice')
     medidas = dims_medidas(prop)
-    out = [f"**{indice}% seu** (medido em {medidas})" if indice is not None and medidas
+    n_med = sum(1 for k in ('P1', 'P2', 'P3', 'P4') if (prop.get('dimensoes') or {}).get(k))
+    out = [f"**{indice}% seu** em {n_med} de 4 medidas ({medidas})" if indice is not None and medidas
            else '**Propriedade:** ainda sem medida']
     for k in ('P1', 'P2', 'P3', 'P4'):
         d = (prop.get('dimensoes') or {}).get(k)
@@ -493,13 +642,6 @@ def linhas_propriedade(prop: dict) -> list[str]:
         else:
             out.append(f"- {k} {NOME_DIMENSAO[k]}: — {SEM_BASE_DIMENSAO[k]}")
     return out
-
-
-def avisar_degraus(plan: dict) -> None:
-    for s in jogo.rota(plan)['skills']:
-        if s['pronto'] and not s['na_meta']:
-            print(f"\n✦ **{nome_prisma(s['nome'])}** pronto para o nível {s['proximo']} "
-                  f"({s['lm']} lm · {s['luz_propria']}% própria). Você decide quando.")
 
 
 # ------------------------------------------------------------------ painel
@@ -526,10 +668,10 @@ def identidade_do_painel() -> tuple[str, dict]:
 
 
 def start_panel() -> None:
-    server = Path(__file__).resolve().parent / 'server.py'
+    lancador = Path(__file__).resolve().parent / 'lz.py'  # funciona também na cópia do plugin (pasta sem o nome luzia)
     flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == 'win32' else 0
     subprocess.Popen(
-        [sys.executable, str(server)], cwd=str(pipeline.ROOT),
+        [sys.executable, str(lancador), 'server'], cwd=str(pipeline.ROOT),
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=flags,
     )
     for _ in range(20):
@@ -568,13 +710,9 @@ def set_mode(modo: str) -> None:
 
 
 def roteiro(a: dict) -> None:
-    revisita = a.get('estado') == 'conquistado'
-    print(f"## Luzia · {'Revisita' if revisita else 'Centelha'} `#{a['id']}` · **{a.get('valor_lm')} lm**")
+    print(f"## Luzia · Convertendo `#{a['id']}` · **{a.get('valor_lm')} lm**")
     print(f"**{a.get('titulo', '')}** · {a.get('tipo', '')} · {nome_prisma(a.get('skill_plano') or a.get('skill', ''))} · {a.get('duracao_min', '?')} min")
-    if revisita:
-        print(f"Você levou {a.get('lm_ganho')} de {a.get('valor_lm')} lm (nota {a.get('nota')}/4). A revisita vale os "
-              f"{(a.get('valor_lm') or 0) - (a.get('lm_ganho') or 0)} restantes.")
-    else:
+    if a.get('conta'):
         print('Vale: ' + ' + '.join(f"{c[0]} {c[2]} ({c[1]})" for c in a.get('conta', [])))
     if a.get('da_triagem'):
         print('▸ da triagem')
@@ -583,60 +721,89 @@ def roteiro(a: dict) -> None:
     elif a.get('entrega'):
         print(f"▸ {'Entrega #' + str(a['entrega_id']) if a.get('entrega_id') else 'Entrega: ' + str(a['entrega'])}"
               + (f" · prova {a['dimensao']}" if a.get('dimensao') else ''))
-    print(f"\n**Por quê:** {a.get('por_que', '')}")
-    print(f"**Conceitos:** {', '.join(a.get('conceitos', []))}")
-    print('**Passo a passo:**')
-    for i, p in enumerate(a.get('como', []), 1):
-        print(f'{i}. {p}')
-    print(f"**Onde olhar:** {a.get('onde_explorar', '')}")
+    if a.get('onde'):
+        print(f"▸ Apareceu em {a['onde']}")
+    print(f"\n**Por quê:** {a.get('por_que') or a.get('porque', '')}")
+    if a.get('conceitos'):
+        print(f"**Conceitos:** {', '.join(a.get('conceitos', []))}")
+    como = a.get('como') or a.get('guia') or []
+    if como:
+        print('**Passo a passo:**')
+        for i, p in enumerate(como, 1):
+            print(f'{i}. {p}')
+    if a.get('onde_explorar'):
+        print(f"**Onde olhar:** {a['onde_explorar']}")
     print('\n---\nROTEIRO PARA O AGENTE (conduza como a Luzia, sem fazer o trabalho no lugar da pessoa):')
-    print('1. Mostre a centelha acima de forma curta e visual, com o valor em lúmens.')
-    print(f"2. Siga este pedido da pessoa: «{a.get('prompt', '')}»")
+    print('1. Mostre a centelha acima de forma curta, com o valor em lúmens.')
+    print(f"2. Siga este pedido da pessoa: «{a.get('prompt') or a.get('titulo', '')}»")
     print('3. Faça UMA pergunta por vez e espere a resposta. Se a ação pede explorar o repositório, mostre só 2 lugares.')
     print('4. Avalie a resposta final pela rubrica 0–4: ' + ' · '.join(f'{k} = {v}' for k, v in propriedade.RUBRICA.items())
-          + '. Valor ganho: 4 = 100%, 3 = 75%, 2 = 50%, 0–1 = tente de novo.')
+          + '. Nota 3 ou 4 confirma o entendimento; 0 a 2 pede outra tentativa, com uma dica do que faltou.')
     print('5. Diga a nota e o porquê em uma linha, com um ponto forte e um próximo passo.')
-    print(f'6. Registre: {CLI} registrar {a["id"]} --nota <0-4> --resumo "<1 linha do que a pessoa demonstrou>"')
-    print('7. A saída do registrar termina com LUZIA_BOTOES: ofereça esses botões como próxima ação.')
+    print(f"6. Registre: {CLI} registrar {a['id']} --nota <0-4> --resumo '<1 linha do que a pessoa demonstrou, sem aspas simples>'")
+    print(f'7. Com nota 3 ou 4, pergunte se a pessoa quer acender a luz própria. Só com o sim dela rode: {CLI} confirmar {a["id"]}')
+    print('8. A saída de registrar e de confirmar termina com LUZIA_BOTOES: ofereça esses botões como próxima ação.')
 
 
 def hoje(plan: dict, state: dict) -> None:
-    """Ponto de partida: onde você está agora e os próximos passos em botões."""
+    """Ponto de partida: a trajetória, a centelha que mais vale converter e os próximos passos em botões."""
     print('## Luzia · Hoje')
-    r = linha_rota(plan, state)
+    t = linha_rota(plan, state)
     lista = acoes.todas(plan)
-    hoje_lm = sum(x['lm'] for x in jogo.livro(desde=jogo.agora()[:10]))
-    andamento = sum(1 for f in lista if f['estado'] == 'em_andamento')
-    prontas = [nome_prisma(s['nome']) for s in r['skills'] if s['pronto'] and not s['na_meta']]
-    partes = [f'+{hoje_lm} lm hoje']
-    if andamento:
-        partes.append(f'{andamento} em andamento')
+    conv = sorted((f for f in lista if f['estado'] in jogo.PARA_CONVERTER),
+                  key=lambda f: (0 if f['estado'] == 'convertendo' else 1, -int(f.get('valor_lm') or 0)))
+    hoje_lm = sum(x['lm'] for x in jogo.livro(desde=jogo.agora()[:10]) if x.get('luz') == 'propria')
+    partes = [plural(len(conv), 'centelha para converter', 'centelhas para converter'),
+              f"{sum(int(f.get('valor_lm') or 0) for f in conv)} lm"]
+    if hoje_lm:
+        partes.append(f'+{hoje_lm} lm hoje')
     if acoes.fila():
         partes.append(f'{len(acoes.fila())} na fila')
-    if prontas:
-        partes.append(f"{', '.join(prontas)} pronto{'s' if len(prontas) > 1 else ''} para subir")
     print(' · '.join(partes))
-    perto = sorted((s for s in r['skills'] if not s['na_meta'] and s['lm']), key=lambda s: (-s['lm'], s['nome']))[:3]
-    if perto:
-        print('Perto de subir: ' + ' · '.join(
-            f"{nome_prisma(s['nome'])} {s['lm']}/{s['limiar']} lm" + ('' if s['feixes'] else ' (falta 1 centelha)') for s in perto))
-    else:
-        print('Nenhum lúmen ainda. A primeira centelha acende a trajetória.')
-    botoes(com_leituras(proximos_botoes(plan) + [BT_PAINEL]), 'Próximo passo?')
+    curta_txt, bt_curta = aviso_meta_curta(plan)
+    if curta_txt:
+        print(curta_txt)
+    metas = [p for p in t['prismas'] if p.get('meta_estado') == 'a_propor']
+    if not conv:
+        print('Nada para converter agora. Uma centelha por acender vira luz refletida quando o agente a aplica.')
+        botoes(com_leituras([bt_curta] + proximos_botoes(plan) + [BT_PAINEL]), 'Próximo passo?')
+        return
+    top = conv[0]
+    print(f"\n{ESTADO_IC[top['estado']]} **{top.get('titulo', '')}**")
+    print(f"  {onde_txt(top)} · {top.get('tipo', '')} · {top.get('duracao_min', '?')} min · +{top.get('valor_lm')} lm")
+    if top.get('confirmada_em'):
+        print('  A Luzia confirmou seu entendimento. Falta o seu sim.')
+    for f in conv[1:3]:
+        print(centelha_txt(f))
+    bts = [bt_converter(top)]
+    bts += [{'rotulo': f"Decidir a meta de {nome_prisma(p['nome'])}", 'descricao': 'a meta ainda não tem centelhas',
+             'rodar': 'trajetoria'} for p in metas][:1]
+    bts += [bt_curta, BT_CONVERTER]
+    botoes(com_leituras(bts + [BT_PAINEL]), 'Próximo passo?')
+
+
+def _sem_proposta(p: dict) -> bool:
+    """Incluir e mudar a meta só se aceitam com proposta; sem ela (o modelo falhou ou demorou), o passo é gerá-la."""
+    return p.get('tipo') in ('incluir', 'mudar_meta') and not p.get('proposta')
 
 
 def _botoes_pedido(pid: int, p: dict) -> list[dict]:
     prop = p.get('proposta') or {}
+    if _sem_proposta(p):
+        return [{'rotulo': f'Gerar a proposta do pedido #{pid}', 'descricao': 'a Luzia propõe as centelhas · ~1 min',
+                 'rodar': f'pedido ajustar {pid}'},
+                {'rotulo': f'Recusar pedido #{pid}', 'descricao': 'a trajetória fica como está', 'rodar': f'pedido recusar {pid}'}]
     bts = [{'rotulo': f'Aceitar pedido #{pid}', 'descricao': f"aplica a mudança em {nome_prisma(p['prisma'])}",
             'rodar': f'pedido aceitar {pid}'}]
     if p.get('tipo') == 'dividir':
         bts.append({'rotulo': f'Ajustar pedido #{pid}',
                     'descricao': 'renomear uma habilidade ou mover uma centelha para outra',
                     'rodar': f'pedido ajustar {pid}'})  # sem valores: a Luzia pergunta o que mudar
-    if p.get('tipo') in ('incluir', 'mudar_meta'):  # arquivar e reativar não têm nível nem meta a ajustar
+    if p.get('tipo') in ('incluir', 'mudar_meta'):  # arquivar e reativar não têm o que ajustar
+        n = len(prop.get('palavras_chave') or [])
         bts.append({'rotulo': f'Ajustar pedido #{pid}',
-                    'descricao': f"proposta: {prop.get('nivel_partida', 1)} → meta {prop.get('meta', 3)}",
-                    'rodar': f'pedido ajustar {pid}'})  # sem valores: a Luzia pergunta o novo nível e a nova meta
+                    'descricao': f"{plural(n, 'palavra-chave', 'palavras-chave')} · trocar palavras ou dar uma dica",
+                    'rodar': f'pedido ajustar {pid}'})  # sem valores: a Luzia pergunta as palavras ou a dica
     bts.append({'rotulo': f'Recusar pedido #{pid}', 'descricao': 'a trajetória fica como está',
                 'rodar': f'pedido recusar {pid}'})
     return bts
@@ -654,22 +821,36 @@ def _print_proposta(p: dict) -> None:
         return
     if p.get('tipo') == 'dividir':
         partes = proposta.get('partes') or []
-        print(f"- **Proposta da Luzia:** {len(partes)} prismas de uma habilidade só, cada um herda o "
-              f"**nível {proposta.get('nivel_partida')} → meta {proposta.get('meta')}/5**; o prisma antigo é arquivado "
-              'com os lúmens dele (o progresso do nível novo conta a partir do aceite)')
+        print(f"- **Proposta da Luzia:** {len(partes)} prismas de uma habilidade só; o prisma antigo é arquivado "
+              'com os lúmens dele e a luz já ganha passa para as partes')
         for x in partes:
-            print(f"  - **{x['nome']}** · nível {x['nivel']} → meta {x['meta']} · palavras: {', '.join(x.get('palavras', [])[:6])}")
+            print(f"  - **{x['nome']}** · palavras: {', '.join(x.get('palavras', [])[:6])}")
         for a in proposta.get('avancos') or []:
             print(f"  - Centelha `#{a['id']}` {a.get('titulo', '')} ({a.get('estado', '')}) → **{a['para']}**"
                   + (' (você moveu)' if a.get('movido') else ''))
         return
-    ganho = int(proposta.get('ganho_niveis') or 0)
-    print(f"- **Proposta da Luzia:** nível **{proposta.get('nivel_partida')} → meta {proposta.get('meta')}/5**"
-          f" · a trajetória {'ganha' if ganho >= 0 else 'perde'} {plural(abs(ganho), 'nível', 'níveis')}")
+    if p.get('tipo') == 'arquivar':
+        print('- **Proposta da Luzia:** a luz deste prisma sai da trajetória e do avanço; nada se perde e ela volta '
+              'se você reativar o prisma')
+        return
+    if p.get('tipo') == 'reativar':
+        print('- **Proposta da Luzia:** o prisma volta à trajetória com a luz que já tinha; ao aceitar nasce uma nova '
+              'versão e o avanço é recalculado')
+        return
+    palavras = proposta.get('palavras_chave') or []
+    if palavras:
+        print(f"- **Palavras-chave:** {', '.join(palavras[:12])}")  # todas: o botão de ajustar conta as mesmas
+    alvo = int(proposta.get('alvo_estimado_lm') or 0) or jogo.ALVO_PADRAO
+    origem = 'a soma das centelhas iniciais' if proposta.get('acoes') else 'o alvo padrão de um prisma novo'
+    print(f"- **Proposta da Luzia:** o alvo da trajetória cresce cerca de **{alvo} lm** ({origem}). "
+          'O valor exato sai ao aceitar, quando as centelhas entram no catálogo; nasce uma nova versão e o avanço é recalculado.')
+    if proposta.get('nota'):
+        print(f"- **Sua nota:** {proposta['nota']}")
     if p.get('tipo') in ('incluir', 'mudar_meta'):
         print('- **Análise do pedido:** ' + leitura_txt(p.get('leitura'), indisponivel=proposta.get('leitura_indisponivel', '')))
     for a in (proposta.get('acoes') or [])[:3]:
-        print(f"  - Centelha inicial sugerida: **{a.get('titulo', '')}** ({a.get('tipo', '')})")
+        lm = f" · ~{a['lm_estimado']} lm" if a.get('lm_estimado') else ''
+        print(f"  - Centelha inicial: **{a.get('titulo', '')}** ({a.get('tipo', '')}{lm})")
 
 
 def _mover_de(itens: list[str] | None) -> dict[str, str]:
@@ -692,7 +873,7 @@ def cmd_dividir(args, plan: dict, todos: bool = False) -> None:
             else:
                 nome = (args.valor or args.prisma or args.skill or '').strip()
                 if not nome:
-                    raise ValueError('informe o prisma: `dividir "<prisma>"` (ou `dividir-todos`)')
+                    raise ValueError("informe o prisma: `dividir '<prisma>'` (ou `dividir-todos`)")
                 p = pedidos.abrir(con, 'dividir', nome, args.motivo if args.motivo != 'nao_faz_sentido' else '')
                 lista = [pedidos.propor(con, p['id'])]
         except (ValueError, RuntimeError) as e:
@@ -724,23 +905,38 @@ def cmd_pedido(args, restantes: list[str], plan: dict) -> None:
             _pedido(con, sub, extras, args)
         except (ValueError, RuntimeError) as e:
             print(f'Não foi possível concluir o pedido: {e}.')
+            msg = str(e)
+            if 'prisma desconhecido' in msg:
+                ativos_ = [p['nome'] for p in trajetoria.prismas(con)]
+                arquivados = [p['nome'] for p in trajetoria.prismas(con, incluir_arquivados=True) if p['nome'] not in ativos_]
+                print('Prismas da trajetória: ' + (', '.join(nome_prisma(n) for n in ativos_) or 'nenhum') + '.'
+                      + (f" Arquivados: {', '.join(nome_prisma(n) for n in arquivados)}." if arquivados else ''))
+            elif 'tipo de pedido inválido' in msg:
+                print('Tipos: incluir, arquivar, reativar, mudar_meta ou dividir.')
+            elif 'pedido desconhecido' in msg:
+                abertos_ = [f"#{x['id']} ({x['tipo']} · {nome_prisma(x['prisma'])})" for x in pedidos.listar(con)
+                            if x['estado'] in ('aberto', 'proposto')]
+                print('Pedidos em aberto: ' + (', '.join(abertos_) if abertos_ else 'nenhum') + '.')
             abertos = [x for x in pedidos.listar(con)  # o pedido que já está aberto para este prisma, se for o caso
                        if x['estado'] in ('aberto', 'proposto') and str(e).endswith(f"prisma {x['prisma']}")]
             bts = _botoes_pedido(abertos[0]['id'], abertos[0]) if abertos else []
-            botoes(bts + [BT_TRAJETORIA, BT_PAINEL], 'Decide o pedido?')
+            botoes(bts + [BT_TRAJETORIA, BT_PAINEL], 'Decide o pedido?' if bts else 'Como seguimos?')
 
 
 def _pedido(con, sub: str, extras: list[str], args) -> None:
     if sub == 'abrir':
         if len(extras) < 2:
-            print('Informe o tipo e o prisma: `pedido abrir <incluir|arquivar|reativar|mudar_meta> "<prisma>" --motivo "..."`')
+            print("Informe o tipo e o prisma: `pedido abrir <incluir|arquivar|reativar|mudar_meta|dividir> '<prisma>' --motivo '...'`")
             botoes([BT_TRAJETORIA, BT_PAINEL])
             return
         tipo, nome_pedido = extras[0], extras[1]
+        if tipo in ('arquivar', 'reativar', 'dividir', 'mudar_meta'):  # "DDD" acha "Domain-Driven Design"
+            existentes = [p['nome'] for p in trajetoria.prismas(con, incluir_arquivados=True)]
+            nome_pedido = jogo.skill_de(nome_pedido, {}, existentes)
         motivo = args.motivo if args.motivo != 'nao_faz_sentido' else ''
         p = pedidos.abrir(con, tipo, nome_pedido, motivo)
-        if tipo in ('incluir', 'mudar_meta', 'dividir'):
-            p = pedidos.propor(con, p['id'], nivel=args.nivel, meta=args.meta)
+        if tipo in ('incluir', 'mudar_meta', 'dividir', 'arquivar', 'reativar'):
+            p = pedidos.propor(con, p['id'])
         print(f"✦ **Pedido `#{p['id']}` aberto** · {p['tipo']} · **{nome_prisma(p['prisma'])}** · {p['estado']}")
         if p.get('motivo'):
             print(f"- **Motivo:** {p['motivo']}")
@@ -754,10 +950,10 @@ def _pedido(con, sub: str, extras: list[str], args) -> None:
         if atual is not None and atual['estado'] in ('aberto', 'proposto') and atual['tipo'] == 'dividir':
             mover = _mover_de(args.mover)
             if not args.partes and not mover:  # pergunta o que mudar em vez de refazer a mesma proposta
-                nomes = ' '.join(f'"{x["nome"]}"' for x in (atual.get('proposta') or {}).get('partes') or [])
+                nomes = ' '.join(f"'{x['nome']}'" for x in (atual.get('proposta') or {}).get('partes') or [])
                 print(f"O que você quer mudar na divisão de {atual['prisma']}? Diga os nomes das habilidades ou para "
                       f"qual delas vai uma centelha, e a Luzia roda `pedido ajustar {pid} --partes {nomes}` "
-                      f'ou `pedido ajustar {pid} --mover <avanço>="<habilidade>"`.')
+                      f"ou `pedido ajustar {pid} --mover <avanço>='<habilidade>'`.")
                 _print_proposta(atual)
                 botoes([b for b in _botoes_pedido(pid, atual) if 'Ajustar' not in b['rotulo']],
                        'Ajustar a divisão? Responda no chat, ou decida já:')
@@ -769,18 +965,25 @@ def _pedido(con, sub: str, extras: list[str], args) -> None:
             return
         if atual is not None and atual['estado'] in ('aberto', 'proposto'):
             if atual['tipo'] not in ('incluir', 'mudar_meta'):
-                print(f"O pedido `#{pid}` ({atual['tipo']}) não tem nível nem meta a ajustar: aceite ou recuse.")
+                print(f"O pedido `#{pid}` ({atual['tipo']}) não tem o que ajustar: aceite ou recuse.")
                 botoes(_botoes_pedido(pid, atual), 'Decide o pedido?')
                 return
-            if args.nivel is None and args.meta is None:  # nunca reenvia os mesmos valores: pergunta os novos
-                prop = atual.get('proposta') or {}
-                print(f"Qual nível de partida (0 a 5) e qual meta (1 a 5) você quer para o {atual['prisma']}? "
-                      f"Hoje a proposta é nível {prop.get('nivel_partida', '?')} → meta {prop.get('meta', '?')}. "
-                      f"Diga os dois números e a Luzia roda `pedido ajustar {pid} --nivel <0-5> --meta <1-5>`.")
+            palavras = [w.strip() for w in (args.palavras or '').split(',') if w.strip()]
+            nota = (args.motivo if args.motivo != 'nao_faz_sentido' else '').strip()
+            if not palavras and not nota and not _sem_proposta(atual):  # nunca refaz a mesma proposta: pergunta o que mudar
+                _print_proposta(atual)
+                print(f"O que você quer mudar no {atual['prisma']}? Diga as palavras-chave que descrevem o prisma, ou uma "
+                      f"dica em uma frase, e a Luzia roda `pedido ajustar {pid} --palavras 'a, b, c'` "
+                      f"ou `pedido ajustar {pid} --motivo '...'`.")
                 botoes([b for b in _botoes_pedido(pid, atual) if 'Ajustar' not in b['rotulo']],
-                       'Ajustar para qual nível e meta? Responda no chat, ou decida já:')
+                       'Ajustar como? Responda no chat, ou decida já:')
                 return
-        p = pedidos.propor(con, pid, nivel=args.nivel, meta=args.meta)
+            p = pedidos.propor(con, pid, palavras=palavras or None, nota=nota or None)
+            print(f"✦ **Pedido `#{pid}` ajustado** · **{p['prisma']}** (estado: **{p['estado']}**)")
+            _print_proposta(p)
+            botoes(_botoes_pedido(pid, p), 'Decide o pedido?')
+            return
+        p = pedidos.propor(con, pid)
         print(f"✦ **Pedido `#{pid}` ajustado** · **{p['prisma']}** (estado: **{p['estado']}**)")
         _print_proposta(p)
         botoes(_botoes_pedido(pid, p), 'Decide o pedido?')
@@ -788,10 +991,31 @@ def _pedido(con, sub: str, extras: list[str], args) -> None:
 
     if sub == 'aceitar':
         pid = _id_pedido(extras, sub)
+        atual = next((x for x in pedidos.listar(con) if x['id'] == pid), None)
+        if atual is not None and atual['estado'] in ('aberto', 'proposto') and _sem_proposta(atual):
+            print(f"◐ O pedido `#{pid}` ainda não tem proposta (o modelo não respondeu a tempo). Gere a proposta e "
+                  'depois aceite.')
+            botoes(_botoes_pedido(pid, atual), 'Gerar a proposta?')
+            return
+        antes = jogo.luz(pipeline.load_state().get('plano', {}), con)
         p = pedidos.aceitar(con, pid)
         plan = pipeline.load_state().get('plano', {})
+        jogo.sincronizar(plan)  # prisma novo ganha o alvo agora, para o antes e depois serem os reais
+        depois = jogo.luz(plan, con)
         print(f"✦ **Pedido `#{pid}` aceito** · trajetória v{p.get('versao', '?')} criada ({p['tipo']} · "
               f"{nome_prisma(p['prisma'])}).")
+        novo = depois['por_prisma'].get(p['prisma'])
+        if novo and p['prisma'] not in antes['por_prisma']:
+            print(f"**{nome_prisma(p['prisma'])}** entrou com alvo de **{novo['alvo_lm']} lm**.")
+        if (antes['alvo_lm'], antes['pct']) != (depois['alvo_lm'], depois['pct']):  # o alvo total mudou: diz o efeito
+            if p['tipo'] == 'arquivar':
+                motivo = 'a luz dele fica guardada e volta inteira se você reativar o prisma'
+            elif p['tipo'] == 'reativar':
+                motivo = 'a luz que ele já tinha voltou para a trajetória'
+            else:
+                motivo = 'nenhuma luz própria foi perdida; o caminho ficou maior'
+            print(f"Avanço da trajetória: {antes['pct']}% → **{depois['pct']}%** (o alvo foi de {antes['alvo_lm']} "
+                  f"para {depois['alvo_lm']} lm; {motivo}).")
         botoes([BT_TRAJETORIA, *proximos_botoes(plan)[:2]], 'Próximo passo?')
         return
 
@@ -827,9 +1051,9 @@ def linhas_diagnostico(diag: dict, aviso: str = '') -> list[str]:
     janela = (f"desde {data_curta(diag['janela_desde'])} · lida em {data_curta(diag['ultima_leitura'])} · "
               f"{plural(diag.get('commits_seus', 0), 'commit seu', 'commits seus')}") if diag.get('janela_desde') else 'ainda não lida'
     return [
-        f"- **Repositório:** {'configurado' if diag.get('repo_configurado') else 'não configurado (campo `repo` em private/entrada.json)'}"
+        f"- **Repositório:** {'configurado' if diag.get('repo_configurado') else 'não configurado (rode /luzia:configurar)'}"
         + (f' · {aviso}' if aviso else ''),
-        f"- **E-mails do git:** {', '.join(ids) if ids else 'nenhum (campo `author` em private/entrada.json, ou `identidade adicionar`)'}",
+        f"- **E-mails do git:** {', '.join(ids) if ids else 'nenhum (rode /luzia:configurar ou `identidade adicionar`)'}",
         f'- **Janela:** {janela}',
     ]
 
@@ -863,8 +1087,9 @@ def cmd_entregas(args, state: dict) -> None:
         prop = props.get(e['id']) or {}
         idx = prop.get('indice')
         nomes = [nome_prisma(p['prisma']) for p in e.get('prismas', [])]
-        partes = [f"{idx}% seu" if idx is not None else 'sem medida',
-                  plural(fatos.get('duracao_dias', 1), 'dia')]
+        n_med = sum(1 for k in ('P1', 'P2', 'P3', 'P4') if (prop.get('dimensoes') or {}).get(k))
+        partes = [f"{idx}% seu em {n_med} de 4 medidas" if idx is not None else 'sem medida',
+                  plural(max(1, fatos.get('duracao_dias') or 0), 'dia')]  # como o painel: entrega de um dia é "1 dia"
         if nomes:
             partes.append(', '.join(nomes[:3]) + (f' +{len(nomes) - 3}' if len(nomes) > 3 else ''))
         print(f"▸ **#{e['id']} {e['titulo']}** · " + ' · '.join(partes))
@@ -922,7 +1147,7 @@ def cmd_identidade(args, restantes: list[str]) -> None:
     for linha in linhas_diagnostico(diag):
         print(linha)
     print('\nPara acrescentar um nome ou e-mail que você usa nos commits: '
-          '`identidade adicionar "<nome ou e-mail>"`.')
+          "`identidade adicionar '<nome ou e-mail>'`.")
     botoes([{'rotulo': 'Ler entregas de novo', 'descricao': 'com estes e-mails', 'rodar': 'entregas'},
             BT_PAINEL], 'Próximo passo?')
 
@@ -940,7 +1165,7 @@ def cmd_entrega_detalhe(entrega_id: int, plan: dict) -> None:
     print(f"**{det['titulo']}** ({det['fonte']})")
     if det.get('ids'):
         print('- **PR/ticket:** ' + ' · '.join(f'#{i}' for i in det['ids']))
-    print(f"- **Período:** {periodo_curto(fatos['inicio'], fatos['fim'])} ({plural(fatos['duracao_dias'], 'dia')})")
+    print(f"- **Período:** {periodo_curto(fatos['inicio'], fatos['fim'])} ({plural(max(1, fatos.get('duracao_dias') or 0), 'dia')})")
     print(f"- **Volume:** {plural(fatos['commits'], 'commit')} · {plural(fatos['arquivos'], 'arquivo')} · "
           f"+{numero(fatos['linhas'])} linhas · áreas: {', '.join(fatos['areas']) or 'n/d'}")
     if det['prismas']:
@@ -969,9 +1194,9 @@ def cmd_entrega_detalhe(entrega_id: int, plan: dict) -> None:
 
     dims = prop.get('dimensoes') or {}
     lacunas = [d for d in ('P3', 'P4') if not dims.get(d)]
-    abertos = [a for a in det['avancos_feitos'] if a.get('dimensao') in lacunas and a.get('estado') in ABERTOS]
+    abertos = [a for a in det['avancos_feitos'] if a.get('dimensao') in lacunas and a.get('estado') in jogo.ABERTOS]
     bts = [bt_feixe(a) for a in abertos[:2]]
-    if lacunas and {a['dimensao'] for a in abertos} < set(lacunas):
+    if lacunas and det.get('prismas') and {a['dimensao'] for a in abertos} < set(lacunas):  # sem prisma, não há o que provar
         bts.append({'rotulo': f"Provar {' e '.join(lacunas)}",
                     'descricao': '2 centelhas curtas ligadas a esta entrega · ~10 s',
                     'rodar': f"acender-entrega {det['id']}"})
@@ -979,9 +1204,6 @@ def cmd_entrega_detalhe(entrega_id: int, plan: dict) -> None:
     bts.append({'rotulo': 'Ver entregas', 'descricao': 'lista de entregas', 'rodar': 'entregas'})
     bts.append(BT_PAINEL)
     botoes(bts, 'Próximo passo?')
-
-
-PERGUNTA_FOCO = 'Por que esta decisão e não uma alternativa?'
 
 
 def cmd_foco(args) -> None:
@@ -1021,46 +1243,31 @@ def cmd_foco(args) -> None:
         botoes(saida_botoes)
         return
     r = observer.foco(origem, texto, cwd, args.sessao, ext)
-    achados = r['achados']
+    achados = [a for a in r['achados'] if a.get('mudou')]
     if not achados:
-        print('✦ Luzia · foco: nenhum conceito novo da trajetória apareceu aqui (ou já foi reconhecido nesta sessão, '
-              'ou o teto de 40 lm do dia já encheu). Não há nada a mostrar à pessoa.')
+        print('✦ Luzia · foco: nenhuma centelha mudou de luz aqui (ou já foi reconhecida nesta sessão). '
+              'Não há nada a mostrar à pessoa.')
         botoes(saida_botoes)
         return
     if r['modo'] == 'passivo':
-        resumo = ', '.join(f"{a['skill']} +{a['lm']} lm" for a in achados)
-        print(f'✦ Luzia · em foco, em silêncio: {resumo}. Lúmens registrados; não é preciso avisar a pessoa.')
+        resumo = ', '.join(f"{a['titulo']} +{a['lm']} lm" for a in achados)
+        print(f'✦ Luzia · em foco, em silêncio: {resumo}. Luz registrada; não é preciso avisar a pessoa.')
         botoes(saida_botoes)
         return
     if origem == 'prompt':
         for a in achados:
-            print(f"[Luzia · em foco · luz própria] A pessoa DIRIGIU o prisma \"{a['skill']}\" neste pedido "
-                  f"(+{a['lm']} lm de luz própria). Responda normalmente e, no FIM, em UMA linha: "
-                  f"\"✦ Luzia · {nome_prisma(a['skill'])}: você dirigiu isto · +{a['lm']} lm própria\"")
+            print(f'[Luzia · em foco · luz própria] A pessoa DIRIGIU "{a["titulo"]}" ({a["skill"]}) neste pedido: a centelha '
+                  f'#{a["centelha"]} virou luz própria (+{a["lm"]} lm). Responda normalmente e, no FIM, em UMA linha: '
+                  f'"✦ Luzia · {nome_prisma(a["skill"])}: você dirigiu {a["titulo"]} · +{a["lm"]} lm de luz própria"')
         botoes(saida_botoes)
         return
-    a = next((x for x in achados if x['lampejo']), achados[0])
-    skill, lm = a['skill'], a['lm']
-    nivel = observer.nivel_txt(r['gaps'].get(skill, {}))
+    a = max(achados, key=lambda x: x['lm'])  # um cartão por mudança: a centelha que mais vale converter
+    print(observer.cartao_refletida(a['skill'], a['titulo'], a['centelha'], a['lm'], provisorio=a['provisorio']))
     if a['provisorio']:
-        print(observer.cartao_refletida(skill, nivel=nivel, lm=lm, provisorio=True))
         botoes(saida_botoes)
         return
-    print(f'[Luzia · em foco · luz refletida] O código que você (agente) acabou de escrever aplica o prisma {skill} ({nivel}). '
-          f'Isso rendeu +{lm} lm de luz REFLETIDA para a pessoa: quem aplicou foi o agente. Termine a tarefa normalmente e, no '
-          'FIM da resposta, mostre esta centelha da sessão em no máximo 3 linhas:')
-    print(f'✦ Centelha da sessão · {nome_prisma(skill)} · +{lm} lm refletida')
-    print('<1 linha: onde o conceito aparece concretamente nesta mudança>')
-    print(f'▸ Em 1 frase: {PERGUNTA_FOCO} (até +30 lm própria)')
-    print(f'Depois ofereça os botões. Responder agora: espere a frase da pessoa, avalie pela {observer.RUBRICA_LAMPEJO}, dê '
-          'retorno em 1 linha e rode o botão trocando <0-4> pela nota e o resumo (1 linha do que a pessoa explicou). '
-          'Guardar para depois: rode o botão como está. Se trocar a pergunta por uma mais concreta, use a mesma nos dois.')
-    botoes([
-        {'rotulo': 'Responder agora', 'descricao': 'até +30 lm própria · 1 frase',
-         'rodar': f'lampejo --skill "{skill}" --pergunta "{PERGUNTA_FOCO}" --nota <0-4> --resumo "<1 linha do que a pessoa explicou>"'},
-        {'rotulo': 'Guardar', 'descricao': 'vira uma centelha guardada no painel e em Hoje',
-         'rodar': f'guardar --skill "{skill}" --pergunta "{PERGUNTA_FOCO}"'},
-    ], 'Responder agora?')
+    botoes([{'rotulo': 'Converter agora', 'descricao': f"{a['lm']} lm · você explica, a luz vira sua",
+             'rodar': f"fazer {a['centelha']} --onde aqui"}, BT_CONVERTER, BT_TRAJETORIA], 'Converter agora?')
 
 
 def cmd_acesso(valor: str, restantes: list[str]) -> None:
@@ -1143,12 +1350,12 @@ def cmd_privacidade(valor: str, restantes: list[str]) -> None:
     if ligado:
         print('Mascarar antes de enviar ao modelo: **ligado**. E-mails, URLs, números de PR/ticket, hashes e os colegas '
               'do git viram marcadores antes de sair da máquina; empresa, produtos e clientes, só os listados em '
-              f'`private/termos.txt` ({plural(termos, "termo")}).')
+              f'`{arquivos.PRIVATE / "termos.txt"}` ({plural(termos, "termo")}).')
     else:
         print('Mascarar antes de enviar ao modelo: **desligado** (padrão). O modelo recebe os fatos reais, como você '
               'os vê no painel e no chat.')
     if not termos:
-        print('◐ Sem termos em `private/termos.txt`: com o mascaramento ligado, nomes de empresa, produto e cliente '
+        print(f'◐ Sem termos em `{arquivos.PRIVATE / "termos.txt"}`: com o mascaramento ligado, nomes de empresa, produto e cliente '
               'passariam como estão. Liste-os lá, um por linha.')
     print('O interruptor vale só para as chamadas da própria Luzia ao modelo; o agente do chat (Claude Code, Codex...) '
           'recebe os dados reais na saída da CLI. Na tela nada é mascarado: o painel só abre pelo seu agente. Arquivos '
@@ -1165,34 +1372,137 @@ COMANDOS = [
     'hoje', 'triage', 'trajetoria', 'next-level', 'rota',
     'entregas', 'entrega', 'acender-entrega', 'feedback-progress', 'feedback-skills-opportunities', 'identidade',
     'leituras', 'analises', 'foco', 'agente',
-    'avancos', 'centelhas', 'acoes', 'fazer', 'prompt', 'registrar', 'revisitar', 'descartar', 'restaurar',
-    'subir', 'nivel', 'acender', 'trecho', 'pedido', 'dividir', 'dividir-todos',
-    'dossie', 'lampejo', 'cartao', 'guardar', 'fila', 'enviar', 'career-map', 'modo', 'modelo', 'acesso', 'privacidade',
+    'avancos', 'centelhas', 'acoes', 'fazer', 'converter', 'prompt', 'registrar', 'confirmar', 'descartar', 'restaurar',
+    'subir', 'acender', 'trecho', 'pedido', 'dividir', 'dividir-todos',
+    'dossie', 'fila', 'enviar', 'career-map', 'modo', 'modelo', 'acesso', 'privacidade', 'diagnostico', 'configurar',
 ]
+# Nomes de estado de antes das centelhas: ainda entendidos em `--estado`.
+ESTADO_LEGADO = {'sugerido': 'apagada', 'sugeridas': 'apagada', 'na_fila': 'convertendo', 'em_andamento': 'convertendo',
+                 'conquistado': 'propria', 'descartado': 'descartada', 'abertas': 'converter',
+                 'por_acender': 'apagada', 'própria': 'propria', 'proprias': 'propria', 'próprias': 'propria'}
+MAIS_TXT = {'convertendo': 'convertendo', 'refletida': 'com luz refletida', 'propria': 'com luz própria',
+            'apagada': 'por acender', 'descartada': 'descartadas'}
+ORDEM_LISTA = {'convertendo': 0, 'refletida': 1, 'apagada': 2, 'propria': 3, 'descartada': 4}
+
+
+CAMPOS_ENTRADA = (('nivel', 'Onde você está'), ('objetivo', 'Aonde quer chegar'), ('horizonte', 'Em quanto tempo'),
+                  ('repo', 'Repositório'), ('author', 'E-mail dos seus commits'))
+
+
+def cmd_configurar(args, entrada_path: Path) -> None:
+    """Primeira configuração (ou ajuste): grava entrada.json e autoriza o repositório para o foco. Nada vai ao modelo aqui."""
+    cfg = arquivos.ler_json(entrada_path, {}) if entrada_path.exists() else {}
+    for chave, valor in (('nivel', args.cargo), ('objetivo', args.objetivo), ('horizonte', args.horizonte),
+                         ('uso_ia', args.uso_ia), ('github', args.github), ('author', args.autor)):
+        if valor and valor.strip():
+            cfg[chave] = valor.strip()
+    avisos = []
+    if args.repo:
+        repo = Path(args.repo).expanduser().resolve()
+        if (repo / '.git').exists():
+            cfg['repo'] = str(repo)
+        else:
+            avisos.append(f'{repo} não é a raiz de um repositório git: o repositório não mudou.')
+    if args.cv:
+        cv = Path(args.cv).expanduser().resolve()
+        if cv.is_file():
+            cfg['cv_pdf'] = str(cv)
+            if cv.suffix.lower() == '.pdf':
+                try:
+                    import pypdf  # noqa: F401
+                except ImportError:
+                    avisos.append('para ler o currículo em PDF, instale o pypdf: python -m pip install pypdf '
+                                  '(ou use um .txt ou .md).')
+        else:
+            avisos.append('o arquivo do currículo não foi encontrado: o currículo não mudou.')
+    if args.sem_historico:
+        cfg['incluir_historico_ia'] = False
+    elif args.com_historico:
+        cfg['incluir_historico_ia'] = True
+    arquivos.gravar_json(entrada_path, cfg)
+    if cfg.get('repo'):
+        obs = observer.config()
+        autorizados = obs.setdefault('autorizados', [])
+        if cfg['repo'] not in autorizados:
+            autorizados.append(cfg['repo'])
+            arquivos.gravar_json(observer.CFG, obs)
+    print('## Luzia · Configuração')
+    for chave, rotulo_campo in CAMPOS_ENTRADA:
+        print(f"- {rotulo_campo}: {cfg.get(chave) or 'faltando'}")
+    print(f"- Currículo: {'sim' if cfg.get('cv_pdf') else 'não (opcional)'} · GitHub: {cfg.get('github') or 'não (opcional)'}"
+          f" · Histórico das IAs: {'sim' if cfg.get('incluir_historico_ia') is True else 'não'}")
+    print(f'- Foco liga só em: {", ".join(observer.config().get("autorizados") or []) or "nenhum repositório"}')
+    for a in avisos:
+        print(f'Atenção: {a}')
+    faltam = [r for c, r in CAMPOS_ENTRADA if not cfg.get(c)]
+    if faltam:
+        print(f"\nFalta: {', '.join(faltam)}.")
+        botoes([BT_PAINEL], 'Completar depois?')
+        return
+    print('\nTudo pronto para a triagem.')
+    botoes([{'rotulo': 'Fazer a triagem', 'descricao': 'ler currículo, GitHub e commits', 'rodar': 'triage'}, BT_PAINEL],
+           'Próximo passo?')
+
+
+def cmd_diagnostico() -> None:
+    """Confere o ambiente (Python, dados, modelo, plano, git) sem mostrar chave nenhuma."""
+    import shutil
+    v = sys.version_info
+    st = modelo.status()
+    try:
+        tem_plano = bool(pipeline.load_state().get('plano'))
+    except Exception:
+        tem_plano = False
+    print('## Luzia · Diagnóstico')
+    print(f"Python: {v.major}.{v.minor}.{v.micro} " + ('ok' if v >= (3, 11) else '(precisa ser 3.11 ou mais novo)'))
+    print(f'Pasta de dados: {arquivos.PRIVATE}')
+    print(f"Modelo: {st['nome_provedor']} · SDK: " + ('instalado' if st['sdk_instalado'] else f"falta (python -m pip install {st['pip']})"))
+    print('Chave do modelo: ' + ('configurada' if st['chave_configurada'] else 'FALTANDO (painel > Ajustes, nunca no chat)'))
+    print('Triagem/plano: ' + ('existe' if tem_plano else 'ainda não feita'))
+    print('git: ' + ('encontrado' if shutil.which('git') else 'NÃO encontrado no PATH'))
+    proximo = ({'rotulo': 'Ver hoje', 'descricao': 'onde você está e o próximo passo', 'rodar': 'hoje'} if tem_plano
+               else {'rotulo': 'Fazer a triagem', 'descricao': 'ler currículo, GitHub e commits', 'rodar': 'triage'})
+    botoes([{'rotulo': 'Abrir o painel', 'descricao': 'mapa completo no navegador', 'rodar': 'career-map'}, proximo],
+           'Como seguimos?')
 
 
 def main() -> None:
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
-    ap = argparse.ArgumentParser(description='Luzia CLI')
+    class _Parser(argparse.ArgumentParser):
+        """Erro de argumento em português, com botões, no lugar do `usage:` cru do argparse (teste com testadores, 24/11)."""
+
+        def error(self, message: str):
+            tentou = next((a for a in sys.argv[1:] if not a.startswith('-')), '')
+            if tentou in ('arquivar', 'reativar', 'incluir', 'mudar_meta'):
+                print(f"Para {tentou} um prisma, abra um pedido de mudança: `pedido abrir {tentou} <prisma> --motivo '...'`.")
+            elif tentou and tentou not in COMANDOS:
+                print(f"`{tentou}` não é um comando da Luzia. Os principais: hoje, trajetoria, centelhas, converter, "
+                      "confirmar, acender, entregas, dossie, pedido e diagnostico.")
+            else:
+                print(f"Não entendi os argumentos ({message.replace('argument ', '')}).")
+            botoes([{'rotulo': 'Ver hoje', 'descricao': 'onde você está e o próximo passo', 'rodar': 'hoje'},
+                    BT_TRAJETORIA], 'Como seguimos?')
+            sys.exit(2)
+
+    ap = _Parser(description='Luzia CLI')
     ap.add_argument('comando', choices=COMANDOS)
     ap.add_argument('valor', nargs='?', default='')
     ap.add_argument('--entrada', default=str(pipeline.PRIVATE / 'entrada.json'))
     ap.add_argument('--rotulo', default='')
     ap.add_argument('--salvar-json', default='', help='Salva a resposta e o custo num JSON separado (não altera o estado)')
-    ap.add_argument('--nota', type=int, default=None)
+    ap.add_argument('--nota', default=None)  # validada em `registrar` (0 a 4), com mensagem em português
     ap.add_argument('--resumo', default='')
     ap.add_argument('--skill', default='')
     ap.add_argument('--prisma', default='')
     ap.add_argument('--estado', default='')
     ap.add_argument('--tipo', default='')
-    ap.add_argument('--pergunta', default='')
     ap.add_argument('--motivo', default='nao_faz_sentido')
-    ap.add_argument('--onde', default='', help='Onde o avanço foi aberto (ex.: "sessão nova", "aqui")')
-    ap.add_argument('--acao', choices=['converter', 'guardar'], default='converter')
+    ap.add_argument('--onde', default='', help='Onde a centelha foi aberta (ex.: "sessão nova", "aqui")')
     ap.add_argument('--ampliar', type=int, default=0)
-    ap.add_argument('--nivel', type=int, default=None)
-    ap.add_argument('--meta', type=int, default=None)
+    ap.add_argument('--nivel', type=int, default=None, help=argparse.SUPPRESS)  # legado: aceito e ignorado
+    ap.add_argument('--meta', type=int, default=None, help=argparse.SUPPRESS)  # legado: aceito e ignorado
+    ap.add_argument('--palavras', default='')
     ap.add_argument('--partes', nargs='+', default=None, help='pedido ajustar (dividir): nomes das habilidades')
     ap.add_argument('--mover', action='append', default=None, help='pedido ajustar (dividir): <avanço>=<habilidade>')
     ap.add_argument('--base-url', default='', help='modelo usar: endereço do provedor compatível com OpenAI')
@@ -1201,6 +1511,16 @@ def main() -> None:
     ap.add_argument('--arquivos', nargs='+', default=[], help='foco: caminhos editados; o código é lido do git diff e nunca gravado')
     ap.add_argument('--cwd', default='', help='foco: pasta do projeto da pessoa (a CLI roda de dentro do plugin)')
     ap.add_argument('--sessao', default='', help='foco: id da sessão do agente (padrão: um id diário por pasta)')
+    ap.add_argument('--cargo', default='', help='configurar: onde você está hoje (ex.: "Júnior 3")')
+    ap.add_argument('--objetivo', default='', help='configurar: aonde quer chegar (ex.: "Plena")')
+    ap.add_argument('--horizonte', default='', help='configurar: em quanto tempo (ex.: "12 meses")')
+    ap.add_argument('--repo', default='', help='configurar: raiz do repositório git em que você trabalha')
+    ap.add_argument('--autor', default='', help='configurar: nome ou e-mail dos seus commits')
+    ap.add_argument('--cv', default='', help='configurar: currículo em PDF, .txt ou .md (opcional)')
+    ap.add_argument('--github', default='', help='configurar: usuário do GitHub (opcional)')
+    ap.add_argument('--uso-ia', default='', help='configurar: como você usa IA hoje, numa frase (opcional)')
+    ap.add_argument('--sem-historico', action='store_true', help='configurar: não ler o histórico do Claude Code e do Codex')
+    ap.add_argument('--com-historico', action='store_true', help='configurar: pode ler o histórico do Claude Code e do Codex')
     ap.add_argument('--verbose', action='store_true', help='mostra o rodapé técnico (tempo, memória e tokens das chamadas)')
     args, restantes = ap.parse_known_args()
     global VERBOSE
@@ -1269,12 +1589,22 @@ def main() -> None:
         print('## Luzia · Modelo')
         print(f"**{s['nome_provedor']}** · `{s['modelo']}`" + (f" · {s['base_url']}" if s.get('base_url') else ''))
         print(f"chave: {'configurada' if s['chave_configurada'] else 'FALTANDO'} · "
-              f"SDK: {'instalado' if s['sdk_instalado'] else 'falta: pip install ' + s['pip']}")
+              f"SDK: {'instalado' if s['sdk_instalado'] else 'falta: python -m pip install ' + s['pip']}")
         print('Troque em Ajustes > Modelo da Luzia, no painel, ou pelo chat: `modelo usar <provedor> <modelo>`. '
               'A chave nunca passa pelo chat: coloque-a no painel ou no .env desta máquina.')
+        if args.valor != 'testar':
+            livres = [v['nome'] for v in modelo.PROVEDORES.values() if v.get('gratuito')]
+            print(f"Com opção gratuita (sugestão): {', '.join(livres)}. No plano gratuito, o provedor pode usar os dados "
+                  'enviados para treinar modelos.')
         if args.valor == 'testar':
-            r = modelo.chamar('Responda só com o JSON {"ok": true}.', 'Responda só com JSON.')
-            print(f"teste: {r['texto'].strip()[:60]} · {r['segundos']:.1f} s · {r['tokens_in']}→{r['tokens_out']} tokens · {r['provedor']}/{r['modelo']}")
+            try:
+                r = modelo.chamar('Responda só com o JSON {"ok": true}.', 'Responda só com JSON.', rapido=True)
+            except Exception as e:  # chave errada, modelo inexistente ou provedor fora do ar: mensagem, nunca traceback
+                arquivos.registrar_erro('cli modelo testar', e)
+                print(f"◐ O teste não funcionou: {str(e)[:200]}")
+                botoes([BT_PAINEL, BT_TRAJETORIA], 'Ajustar o modelo no painel?')
+                return
+            print(f"Funcionou: {r['provedor']}/{r['modelo']} respondeu em {r['segundos']:.1f} s.")
             if r.get('aviso'):
                 print(f"! {r['aviso']}")
         botoes([BT_TRAJETORIA, BT_PAINEL], 'O que você quer ver agora?')
@@ -1296,17 +1626,49 @@ def main() -> None:
         abrir_painel()
         return
 
+    if args.comando == 'diagnostico':
+        cmd_diagnostico()
+        return
+
+    if args.comando == 'configurar':
+        cmd_configurar(args, entrada_path)
+        return
+
     if args.comando == 'triage':
-        plan, rec, hits = execute_triage(entrada_path, rotulo=rotulo, save_state=not args.salvar_json)
+        if not entrada_path.exists():
+            print('## Luzia · Triagem')
+            print('Antes da triagem, conte onde você está, aonde quer chegar e em qual repositório trabalha.')
+            print('Siga o roteiro do comando /luzia:triage, que grava isso com `configurar`.')
+            botoes([BT_PAINEL], 'Configurar agora?')
+            return
+        try:
+            plan, rec, hits = execute_triage(entrada_path, rotulo=rotulo, save_state=not args.salvar_json)
+        except Exception as e:
+            arquivos.registrar_erro('cli triage', e)
+            print('## Luzia · Triagem não rodou')
+            print(modelo.resumo_erro(e) + '.')
+            print('Nada foi perdido. Confira o modelo e a chave com /luzia:diagnostico e tente de novo.')
+            botoes([{'rotulo': 'Conferir o ambiente', 'descricao': 'Python, SDK, chave e git', 'rodar': 'diagnostico'},
+                    BT_PAINEL], 'Como seguimos?')
+            return
         if args.salvar_json:
             Path(args.salvar_json).write_text(
                 json.dumps({'plano': plan, 'custo': rec, 'hits': hits}, ensure_ascii=False, indent=2), encoding='utf-8',
             )
             return
+        try:
+            completar_meta(rotulo + '-meta')
+        except Exception as e:  # a triagem já valeu; sem completar, os prismas ficam com o que vieram (alvo padrão)
+            arquivos.registrar_erro('cli triage completar meta', e)
+        incompletos = prismas_com_meta_curta()
         state = pipeline.load_state()
         plan = state.get('plano', {})
         print('## Luzia · Triagem')
-        base_tri = base_triagem(rec.get('mascarar_modelo', False))
+        try:
+            cfg_tri = json.loads(entrada_path.read_text(encoding='utf-8'))
+        except Exception:
+            cfg_tri = None
+        base_tri = base_triagem(rec.get('mascarar_modelo', False), cfg_tri)
         for rotulo_tri, campo in (('Onde você está', 'onde_esta'), ('Aonde quer chegar', 'aonde_quer_chegar')):
             texto = (plan.get(campo) or {}).get('resumo', '')
             leit = {'texto': texto, 'modelo': rec.get('modelo'), 'criado_em': rec.get('quando')}
@@ -1317,9 +1679,15 @@ def main() -> None:
         print('\n**Primeiras centelhas:**')
         for a in primeiros[:3]:
             print(feixe_linha(a))
+        if incompletos:  # o modelo não respondeu para estes (ex.: limite por minuto da chave gratuita)
+            print()
+            print(f"◐ {plural(len(incompletos), 'prisma ficou', 'prismas ficaram')} com menos de 3 centelhas: "
+                  f"{', '.join(nome_prisma(n) for n in incompletos)}. Daqui a 1 minuto, acenda mais com "
+                  f"`/luzia:acender <prisma>`; o alvo já está fixado e não muda.")
         footer(rec, hits)
-        botoes([{'rotulo': 'Declarar meu nível', 'descricao': 'no painel · a trajetória parte dele',
-                 'rodar': 'career-map'}] + [bt_feixe(a) for a in primeiros], 'Próximo passo?')
+        bts_inc = [{'rotulo': f'Acender: {nome_prisma(n)}', 'descricao': '3 centelhas novas', 'rodar': f'acender {n}'}
+                   for n in incompletos[:1]]
+        botoes([bt_feixe(a) for a in primeiros] + bts_inc + [BT_TRAJETORIA, BT_PAINEL], 'Próximo passo?')
         return
 
     if args.comando == 'feedback-skills-opportunities':
@@ -1366,6 +1734,8 @@ def main() -> None:
                   'rodar': f'entrega {args.valor}'}
         if res.get('erro'):
             print(f"◐ Não acendi centelhas para a entrega `#{args.valor}`: {res['erro']}.")
+            if 'não encontrada' in res['erro']:  # entrega que não existe: oferece a lista, não um "Ver #id" vazio
+                voltar = {'rotulo': 'Ver entregas', 'descricao': 'lista de entregas', 'rodar': 'entregas'}
             botoes([*[bt_feixe(a) for a in res.get('avancos', [])][:2], voltar, BT_PAINEL], 'Como seguimos?')
             return
         det = res['entrega']
@@ -1393,32 +1763,11 @@ def main() -> None:
         cmd_dividir(args, plan, todos=args.comando == 'dividir-todos')
         return
 
-    if args.comando == 'nivel':
-        alvo_prisma = args.valor or args.prisma or args.skill
-        nv_arg = args.nivel if args.nivel is not None else (int(restantes[0]) if restantes and restantes[0].lstrip('-').isdigit() else None)
-        if not alvo_prisma or nv_arg is None:
-            print('Informe o prisma e o nível (0 a 5): `nivel "<prisma>" <0-5>`')
-            botoes(proximos_botoes(plan))
-            return
-        skill = jogo.skill_de(alvo_prisma, plan)
-        with trajetoria.abrir() as con:
-            try:
-                trajetoria.declarar_nivel(con, skill, int(nv_arg))
-            except ValueError as e:
-                print(str(e))
-                botoes(proximos_botoes(plan))
-                return
-        nv_int = int(nv_arg)
-        print(f"✦ **{nome_prisma(skill)}** no nível {nv_int} `{espectro_txt(nv_int)}` (ponto de partida).")
-        botoes(proximos_botoes(plan), 'Próximo passo?')
-        return
-
     if args.comando == 'hoje':
         hoje(plan, state)
         return
 
     if args.comando in ('trajetoria', 'next-level', 'rota'):
-        todas = acoes.todas(plan)
         with trajetoria.abrir() as con:
             versoes = trajetoria.versoes(con)
             ver_atual = versoes[-1]['numero'] if versoes else 1
@@ -1426,57 +1775,78 @@ def main() -> None:
             arquivados = [p for p in trajetoria.prismas(con, incluir_arquivados=True) if p['estado'] == 'arquivado']
             lista_pedidos = pedidos.listar(con)
         ini, fim = pipeline.rotulos(state)
-        print(f"## Luzia · Trajetória · {ini} → {fim} · v{ver_atual}" + (f' ({ver_motivo})' if ver_motivo != 'triagem' else ''))
+        print(f"## Luzia · Trajetória · v{ver_atual}" + (f' ({ver_motivo})' if ver_motivo != 'triagem' else ''))
         rota_texto(plan, state)
         cfg = load_cfg(entrada_path) if entrada_path.exists() else {}
         rit = jogo.ritmo(plan, cfg.get('horizonte', ''))
-        print(f"\n_Ritmo: {plural(rit['feixes_semana'], 'centelha')} por semana leva até {fim} em ~{rit['meses']} meses. "
-              'É só referência._')
-        por_skill: dict[str, list] = {}
-        for a in todas:
-            if a['estado'] != 'conquistado':
-                por_skill.setdefault(a.get('skill_plano') or a.get('skill', ''), []).append(a)
-        for skill, lista in por_skill.items():
-            print(f'\n**{nome_prisma(skill)}**')
-            for a in lista[:3]:
-                print(f'   {feixe_linha(a)}')
+        if rit['feixes_semana']:
+            print(f"\n_Ritmo: {plural(rit['feixes_semana'], 'centelha')} por semana chega a {fim} em ~{rit['meses_no_ritmo']} "
+                  f"{'mês' if rit['meses_no_ritmo'] == 1 else 'meses'} (o prazo que você deu: {rit['meses']} meses). É só referência._")
         if arquivados:
-            print(f'\n**Arquivados ({len(arquivados)})** · lúmens preservados')
+            print(f'\n**Arquivados ({len(arquivados)})** · luz preservada')
             for p in arquivados:
-                print(f"   - {nome_prisma(p['nome'])} `{espectro_txt(p['nivel'])}` {p['nivel']} de {p['meta']}")
+                print(f"   - {nome_prisma(p['nome'])}")
         if lista_pedidos:
             print('\n**Pedidos**')
             for p in lista_pedidos[:5]:
                 print(f"   - `#{p['id']}` · {p['tipo']} · **{nome_prisma(p['prisma'])}** · {p['estado']}")
-        avisar_degraus(plan)
-        botoes(com_leituras(proximos_botoes(plan)), 'Próximo passo?')
+        curta_txt, bt_curta = aviso_meta_curta(plan)
+        if curta_txt:
+            print()
+            print(curta_txt)
+        botoes(com_leituras([bt_curta] + proximos_botoes(plan) + [bt_ver_converter(plan)]), 'Próximo passo?')
         return
 
     if args.comando in ('avancos', 'centelhas', 'acoes'):
         jogo.sincronizar(plan)
-        est_f = args.estado or None
+        est_f = (args.estado or 'converter').strip().lower().replace(' ', '_')
+        est_f = ESTADO_LEGADO.get(est_f, est_f)
+        if est_f not in ('converter', 'todas', *jogo.ESTADOS):
+            print(f"◐ Não conheço o estado `{args.estado}`. Use converter, propria, 'por acender' ou todas.")
+            botoes([bt_ver_converter(plan), {'rotulo': 'Ver todas', 'descricao': 'centelhas de todos os estados',
+                                             'rodar': 'centelhas --estado todas'}, BT_PAINEL])
+            return
         pri_raw = args.prisma or args.skill or (args.valor if args.valor else None)
         pri_f = jogo.skill_de(pri_raw, plan) if pri_raw else None
-        tip_f = args.tipo or None
+        if pri_f and pri_f not in jogo.nomes_de_skills(plan):
+            print(f"O prisma `{pri_raw}` não está na sua trajetória. Prismas: "
+                  + ', '.join(nome_prisma(n) for n in jogo.nomes_de_skills(plan)) + '.')
+            botoes([{'rotulo': f'Ver {nome_prisma(n)}', 'descricao': 'centelhas deste prisma',
+                     'rodar': f"centelhas --estado todas --prisma '{n}'"} for n in jogo.nomes_de_skills(plan)[:4]],
+                   'Qual prisma?')
+            return
+        tip_f = (args.tipo or '').strip().lower() or None
+        if tip_f and tip_f not in jogo.BASE_TIPO:
+            print(f"◐ Não conheço o tipo `{args.tipo}`. Tipos: {', '.join(jogo.BASE_TIPO)}.")
+            botoes([{'rotulo': 'Ver todas', 'descricao': 'centelhas de todos os tipos', 'rodar': 'centelhas --estado todas'},
+                    BT_PAINEL])
+            return
         with trajetoria.abrir() as con:
-            lista = jogo.avancos(con, estado=est_f, prisma=pri_f, tipo=tip_f)
-        filtros_txt = ' · '.join(v for v in (est_f and est_f.replace('_', ' '), pri_f and nome_prisma(pri_f), tip_f) if v)
-        print(f"## Luzia · Centelhas{f' ({filtros_txt})' if filtros_txt else ''}")
-        if filtros_txt:
-            if not lista:
-                print('Nada com esses filtros.')
-            for a in lista:
-                print(feixe_linha(a))
-        else:
-            for estado, nome in (('em_andamento', 'Em andamento'), ('na_fila', 'Na fila'), ('sugerido', 'Sugeridas'),
-                                 ('conquistado', 'Acesas'), ('descartado', 'Descartadas')):
-                grupo = [a for a in lista if a.get('estado') == estado]
-                if grupo:
-                    print(f'\n**{nome} · {len(grupo)}**')
-                    for a in grupo:
-                        print(feixe_linha(a))
-        bts = [bt_feixe(a) for a in lista if a.get('estado') in ('em_andamento', 'na_fila', 'sugerido')][:2]
-        bts.append({'rotulo': 'Ver só sugeridas', 'descricao': 'filtra a lista', 'rodar': 'centelhas --estado sugerido'})
+            lista = jogo.avancos(con, estado=est_f if est_f in jogo.ESTADOS else None, prisma=pri_f, tipo=tip_f)
+        if est_f == 'converter':
+            lista = [a for a in lista if a.get('estado') in jogo.PARA_CONVERTER]
+        elif est_f == 'todas':
+            lista = [a for a in lista if a.get('estado') != 'descartada']
+        if est_f in ('converter', 'todas'):
+            lista.sort(key=lambda a: (ORDEM_LISTA.get(a.get('estado'), 9), -int(a.get('valor_lm') or 0)))
+        nome_estado = {'converter': 'para converter', 'todas': 'todas'}.get(est_f) or jogo.ROTULO_ESTADO[est_f].lower()
+        filtros_txt = ' · '.join(v for v in (nome_estado, pri_f and nome_prisma(pri_f), tip_f) if v)
+        print(f"## Luzia · Centelhas · {filtros_txt} · {len(lista)}")
+        if not lista:
+            print('Nada com esses filtros.' if (pri_f or tip_f or est_f != 'converter') else 'Nenhuma centelha para converter agora.')
+        for a in lista[:3]:
+            print(centelha_txt(a))
+        resto: dict[str, int] = {}
+        for a in lista[3:]:
+            resto[a['estado']] = resto.get(a['estado'], 0) + 1
+        for est in sorted(resto, key=lambda e: ORDEM_LISTA.get(e, 9)):
+            print(f"{ESTADO_IC[est]} mais {resto[est]} {MAIS_TXT[est]}")
+        if resto:  # o chat mostra 3 para não alongar; a lista completa, com filtros, fica no painel
+            print('_A lista completa, com filtros, fica no painel (aba Centelhas)._')
+        bts = [bt_converter(a) for a in lista if a.get('estado') in jogo.ABERTOS][:2]
+        bts.append({'rotulo': 'Ver o que falta acender', 'descricao': 'centelhas ainda sem luz',
+                    'rodar': 'centelhas --estado apagada' + (f" --prisma '{pri_f}'" if pri_f else '')}
+                   if est_f == 'converter' else bt_ver_converter(plan))
         botoes(bts, 'Próximo passo?')
         return
 
@@ -1486,44 +1856,52 @@ def main() -> None:
         if not lista:
             print('Nada na fila. No painel, toque em "Acender no seu agente" numa centelha.')
         for a in lista:
-            print(feixe_linha(a))
+            print(centelha_txt(a))
         botoes([bt_feixe(a) for a in lista] + ([BT_PAINEL] if not lista else []), 'Próximo passo?')
         return
 
     if args.comando in ('acender', 'trecho'):
+        if not (args.valor or args.prisma or args.skill):  # sem prisma, pergunta: nada é gerado por adivinhação
+            abertos = [p['nome'] for p in jogo.luz(plan)['prismas'] if not p['na_meta']]
+            print('Para qual prisma? Ex.: `acender Git`.')
+            botoes([{'rotulo': f'Acender: {nome_prisma(n)}', 'descricao': '3 centelhas novas', 'rodar': f'acender {n}'}
+                    for n in abertos[:4]], 'Qual prisma?')
+            return
         try:
             res = gerar_trecho(args.valor or args.prisma or args.skill, rotulo)
         except Exception as e:  # sem modelo, sem chave ou sem internet: mensagem clara e botões, nada gravado
             arquivos.registrar_erro('cli acender', e)
             res = {'erro': f'não deu para acender centelhas sem o modelo ({modelo.resumo_erro(e)})'}
         if res.get('erro'):
-            print(f"◐ {res['erro']}.")
+            print(f"◐ {res['erro'][:1].upper()}{res['erro'][1:]}.")
+            if 'não encontrado' in res['erro']:  # mostra os prismas que existem, com o nome certo
+                abertos = [p['nome'] for p in jogo.luz(plan)['prismas'] if not p['na_meta']]
+                print('Prismas da sua trajetória: ' + ', '.join(nome_prisma(n) for n in abertos) + '.')
+                botoes([{'rotulo': f'Acender: {nome_prisma(n)}', 'descricao': '3 centelhas novas', 'rodar': f'acender {n}'}
+                        for n in abertos[:4]], 'Qual prisma?')
+                return
             botoes(proximos_botoes(plan))
             return
         print(f"## Luzia · {plural(len(res['feixes']), 'centelha nova', 'centelhas novas')} · {nome_prisma(res['skill'])}")
         for f in res['feixes']:
-            print(feixe_linha(f))
+            print(centelha_txt(f))
+        p_luz = next((p for p in jogo.luz(pipeline.load_state().get('plano', {}))['prismas'] if p['nome'] == res['skill']), None)
+        if p_luz:
+            print(f"O alvo de {nome_prisma(res['skill'])} continua em {p_luz['alvo_lm']} lm e o seu % não muda ({p_luz['pct']}%): "
+                  'centelhas novas são outros caminhos até o alvo.')
         footer(res['record'])
         oferecer(res['feixes'], 'Próximo passo?')
-        return
-
-    if args.comando == 'guardar':
-        skill = jogo.skill_de(args.valor or args.prisma or args.skill, plan)
-        jogo.usar_lampejo(skill, 'guardado')
-        f = acoes.guardar(skill, args.pergunta or f'Oportunidade observada em {skill}')
-        print(f"➤ Guardada como centelha `#{f['id']}`: aparece no painel e em Hoje.")
-        botoes([bt_feixe({**f, 'valor_lm': 30}), *proximos_botoes(plan)[:2]], 'Próximo passo?')
         return
 
     a = acoes.find(plan, args.valor) if args.valor else None
 
     if args.comando == 'enviar':
         if not a:
-            print(f'Centelha {args.valor} não encontrada.')
+            print(sem_centelha(args))
             botoes(proximos_botoes(plan))
             return
         if not jogo.enfileirar(a['id']):
-            print(f"`#{a['id']}` não pode ir para a fila: já foi acesa (e revisitada) ou está descartada.")
+            print(f"`#{a['id']}` não pode ir para a fila: já é luz própria ou está descartada.")
             botoes(proximos_botoes(plan))
             return
         acoes.enfileirar(a['id'], a.get('titulo', ''))
@@ -1531,26 +1909,28 @@ def main() -> None:
         botoes([bt_feixe(a), BT_PAINEL], 'Próximo passo?')
         return
 
-    if args.comando in ('prompt', 'fazer', 'revisitar'):
+    if args.comando in ('prompt', 'fazer', 'converter'):
         if not a:
-            print(f'Centelha {args.valor} não encontrada.')
+            print(sem_centelha(args))
             botoes(proximos_botoes(plan))
             return
-        if (args.comando == 'revisitar' or a.get('estado') == 'conquistado') and not jogo.pode_revisitar(a):
-            print(f"`#{a['id']}` já foi acesa. Só dá para revisitar uma vez uma centelha com nota 2 ou 3.")
+        if a.get('estado') == 'propria':
+            print(f"`#{a['id']}` já é luz própria. Não há o que converter.")
             botoes(proximos_botoes(plan, {a['id']}))
             return
-        if not jogo.iniciar(a['id'], args.onde or ('revisita' if a.get('estado') == 'conquistado' else '')):
+        atual = jogo.iniciar(a['id'], args.onde)
+        if not atual:
             print(f"`#{a['id']}` está descartada.")
-            botoes([{'rotulo': 'Restaurar', 'descricao': 'volta para as sugeridas', 'rodar': f"restaurar {a['id']}"}])
+            botoes([{'rotulo': 'Restaurar', 'descricao': 'volta para onde estava', 'rodar': f"restaurar {a['id']}"}])
             return
         acoes.desenfileirar(a['id'])
         acoes.registrar_evento(a['id'], 'iniciada', skill=a.get('skill'), origem=a.get('origem'))
         if args.comando == 'prompt':
-            print(acoes.prompt_completo(a))
+            print(acoes.prompt_completo(atual))
         else:
-            roteiro(a)
+            roteiro(atual)
             botoes([
+                *([bt_confirmar(atual)] if atual.get('confirmada_em') else []),
                 {'rotulo': 'Descartar', 'descricao': 'não faz sentido para mim', 'rodar': f"descartar {a['id']} --motivo nao_faz_sentido"},
                 {'rotulo': 'Já domino', 'descricao': 'descarta por já dominar', 'rodar': f"descartar {a['id']} --motivo ja_domino"},
                 BT_PAINEL,
@@ -1558,78 +1938,99 @@ def main() -> None:
         return
 
     if args.comando == 'registrar':
-        if not a or args.nota is None:
-            print('Use: registrar <id> --nota 0-4 --resumo "..."')
+        nota_in = nota_valida(args.nota)
+        if not a or nota_in is None:
+            if not a:  # sem id ou id inexistente: diz isso, não fala da nota
+                print(sem_centelha(args) if args.valor else "Use: registrar <id> --nota 0-4 --resumo '...' (falta o id da centelha).")
+            elif args.nota is not None:
+                print(f'A nota vai de 0 a 4 (recebi `{args.nota}`). Nada foi registrado.')
+            else:
+                print("Use: registrar <id> --nota 0-4 --resumo '...'")
             botoes(proximos_botoes(plan))
             return
-        res = jogo.conquistar(a['id'], args.nota, args.resumo[:200], plan)
+        res = jogo.avaliar(a['id'], nota_in, args.resumo[:200], plan)
         if res.get('erro'):
             print(f"◐ {res['erro']}.")
             botoes(proximos_botoes(plan))
             return
-        if res.get('tente_de_novo'):
-            print(f"◐ Nota {args.nota}/4 ({propriedade.RUBRICA[max(0, min(4, args.nota))]}). Ainda não; tente de novo. "
-                  f"`#{a['id']}` continua aberto e vale o mesmo.")
-            botoes([bt_feixe(a, 'Tentar de novo: '), *proximos_botoes(plan, {a['id']})[:2]])
+        f, nota = res['feixe'], res['nota']
+        rubrica = propriedade.RUBRICA[max(0, min(4, nota))]
+        if res['confirmada']:
+            print(f'◐ Nota {nota} de 4 · a Luzia confirmou seu entendimento')
+            print(f"Você {rubrica}." + (f" — {args.resumo[:200]}" if args.resumo else ''))
+            print(f"Falta o seu sim para acender {f.get('valor_lm')} lm de luz própria.")
+            botoes([bt_confirmar(f), *proximos_botoes(plan, {a['id']})[:2]], 'Acender a luz própria agora?')
             return
-        acoes.registrar_evento(a['id'], 'concluida', nota=args.nota, resumo=args.resumo[:200], skill=a.get('skill'),
-                               entrega=a.get('entrega'), dimensao=a.get('dimensao'), origem=a.get('origem'))
-        r = jogo.rota(plan)
-        s = next((x for x in r['skills'] if x['nome'] == (a.get('skill_plano') or a.get('skill'))), None)
-        print(f"✦ **+{res['ganho']} lm** · nota {args.nota}/4 · centelha acesa `#{a['id']}`"
-              + (f" · {nome_prisma(s['nome'])} {s['lm']}/{s['limiar']} lm" if s else '') + f" · {r['niveis_feitos']} de {r['niveis_total']} níveis")
-        if a.get('entrega_id'):
+        print(f'◐ Nota {nota} de 4 · ainda convertendo')
+        if args.resumo:
+            print(f"O que você mostrou: {args.resumo[:200]}")
+        print(f"Para converter, falta: {propriedade.RUBRICA[3]} (nota 3) ou {propriedade.RUBRICA[4]} (nota 4).")
+        print(f"A centelha vale os mesmos {f.get('valor_lm')} lm. Tente de novo quando quiser.")
+        botoes([bt_feixe(f, 'Continuar: '), *proximos_botoes(plan, {a['id']})[:2]], 'Próximo passo?')
+        return
+
+    if args.comando == 'confirmar':
+        if not a:
+            print('Use: confirmar <id> (o id da centelha que a Luzia confirmou).' if not args.valor
+                  else f'Centelha {args.valor} não encontrada. Os ids aparecem em /luzia:centelhas e no painel (aba Centelhas).')
+            botoes(proximos_botoes(plan))
+            return
+        res = jogo.confirmar(a['id'], plan)
+        if res.get('erro'):
+            print(f"◐ {res['erro']}.")
+            botoes([bt_feixe(a)] if a.get('estado') in jogo.PARA_CONVERTER else proximos_botoes(plan))
+            return
+        f = res['feixe']
+        print(f"✦ **+{res['ganho']} lm de luz própria** · {nome_prisma(res['prisma'])} {res['pct_antes']}% → {res['pct_depois']}%")
+        print(f"**{f.get('titulo', '')}** agora é luz própria.")
+        if f.get('entrega_id'):
             with trajetoria.abrir() as con:
-                det = entregas.detalhe(con, a['entrega_id'], incluir_leitura=False)
+                det = entregas.detalhe(con, f['entrega_id'], incluir_leitura=False)
             if det:
                 idx = det['propriedade'].get('indice')
                 print(f"▸ Entrega #{det['id']}: propriedade agora "
                       f"**{f'{idx}% seu' if idx is not None else '—'}** (medido em {dims_medidas(det['propriedade']) or '—'})")
-        avisar_degraus(plan)
-        revisita = [{'rotulo': 'Revisitar agora', 'descricao': f"vale +{res['feixe']['valor_lm'] - res['feixe']['lm_ganho']} lm",
-                     'rodar': f"fazer {a['id']}"}] if res.get('pode_revisitar') else []
-        botoes(proximos_botoes(plan, {a['id']})[:2] + revisita, 'Próximo passo?')
+        if res.get('marco'):
+            print(f"✦ Marco {res['marco']['n']} de 3 · dossiê gerado em `{res['marco']['dossie']}` (local).")
+        ini, fim = pipeline.rotulos(state)
+        print(f"{ini} → {fim}  {barra_total(res['luz'])}  {res['luz']['pct']}% do caminho")
+        botoes([*proximos_botoes(plan, {a['id']})[:2], bt_ver_converter(plan)], 'Próximo passo?')
         return
 
     if args.comando == 'descartar':
         if not a:
-            print(f'Centelha {args.valor} não encontrada.')
+            print(sem_centelha(args))
             botoes(proximos_botoes(plan))
             return
         motivo_k = args.motivo if args.motivo in jogo.MOTIVOS else 'nao_faz_sentido'
-        jogo.descartar(a['id'], motivo_k)
+        if not jogo.descartar(a['id'], motivo_k):
+            print(f"`#{a['id']}` já é luz própria ou já estava descartada. Nada mudou.")
+            botoes(proximos_botoes(plan, {a['id']}))
+            return
         acoes.desenfileirar(a['id'])
         print(f"✕ Descartada ({jogo.MOTIVOS[motivo_k].lower()}). `#{a['id']}`")
-        botoes([{'rotulo': 'Desfazer', 'descricao': 'a centelha volta para as sugeridas', 'rodar': f"restaurar {a['id']}"}]
+        botoes([{'rotulo': 'Desfazer', 'descricao': 'a centelha volta para onde estava', 'rodar': f"restaurar {a['id']}"}]
                + proximos_botoes(plan, {a['id']}))
         return
 
     if args.comando == 'restaurar':
         if not a:
-            print(f'Centelha {args.valor} não encontrada.')
+            print(sem_centelha(args))
             botoes(proximos_botoes(plan))
             return
-        jogo.restaurar(a['id'])
-        print(f"○ `#{a['id']}` voltou para as sugeridas.")
-        botoes([bt_feixe({**a, 'estado': 'sugerido'})])
+        volta = jogo.restaurar(a['id'])
+        if not volta:
+            print(f"`#{a['id']}` não está descartada.")
+            botoes(proximos_botoes(plan))
+            return
+        print(f"{ESTADO_IC.get(volta['estado'], '○')} `#{a['id']}` voltou para {jogo.ROTULO_ESTADO[volta['estado']].lower()}.")
+        botoes([bt_feixe(volta)])
         return
 
     if args.comando == 'subir':
-        skill = jogo.skill_de(args.valor or args.prisma or args.skill, plan)
-        res = jogo.subir(skill, plan)
-        if res.get('erro'):
-            print(f"◐ {nome_prisma(skill)}: {res['erro']}.")
-            botoes(proximos_botoes(plan))
-            return
-        r = res['rota']
-        print(f"✦ **{nome_prisma(skill)}** no nível {res['para']} · trajetória **{r['niveis_feitos']} de {r['niveis_total']} níveis**.")
-        if res.get('marco'):
-            print(f"✦ Marco {res['marco']['n']} de 3 · dossiê gerado em `{res['marco']['dossie']}` (local).")
-        s = next((x for x in r['skills'] if x['nome'] == skill), {})
-        prox = [] if s.get('na_meta') else [{'rotulo': f'Acender 3 de {nome_prisma(skill)}',
-                                             'descricao': f"para o nível {s.get('proximo')} · ~10 s",
-                                             'rodar': f'trecho "{skill}"'}]
-        botoes(prox + proximos_botoes(plan), 'Próximo passo?')
+        print('O progresso agora vem de converter centelhas: cada uma que vira luz própria soma no % do caminho.')
+        print('Cada centelha que vira luz própria enche o seu prisma.')
+        botoes([bt_ver_converter(plan), BT_TRAJETORIA, BT_PAINEL], 'Próximo passo?')
         return
 
     if args.comando == 'dossie':
@@ -1637,39 +2038,6 @@ def main() -> None:
         print(f'## Luzia · Dossiê\nSalvo em `{caminho}` (local, fora do git).')
         print(caminho.read_text(encoding='utf-8'))
         botoes(proximos_botoes(plan)[:2] + [BT_PAINEL])
-        return
-
-    if args.comando in ('lampejo', 'cartao'):
-        alvo_sk = args.valor or args.prisma or args.skill
-        if not alvo_sk:
-            print('Use: lampejo "<prisma>" [--acao guardar|converter] [--nota 0-4 --resumo "..."]')
-            botoes(proximos_botoes(plan))
-            return
-        skill = jogo.skill_de(alvo_sk, plan)
-        if args.acao == 'guardar' or (args.nota is None and args.pergunta):
-            jogo.usar_lampejo(skill, 'guardado')
-            f = acoes.guardar(skill, args.pergunta or f'Pergunta da sessão sobre {nome_prisma(skill)}')
-            print(f"➤ Centelha da sessão guardada `#{f['id']}`: aparece no painel e em Hoje.")
-            botoes([bt_feixe({**f, 'valor_lm': 30}), *proximos_botoes(plan)[:2]])
-            return
-        if args.nota is None:
-            print('Informe `--nota 0-4` para converter a centelha da sessão em luz própria.')
-            botoes(proximos_botoes(plan))
-            return
-        res = jogo.converter(skill, args.nota, (args.pergunta or args.resumo or '')[:60])
-        if res.get('erro'):
-            print(f"◐ {res['erro']}.")
-            botoes(proximos_botoes(plan))
-            return
-        nota, lm = res['nota'], res['lm']
-        acoes.registrar_evento(acoes.aid('cartao', args.pergunta or skill), 'concluida', nota=nota, resumo=args.resumo[:200],
-                               skill=skill, origem='cartao')
-        print(f"✦ **+{lm} lm** própria · nota {nota}/4 · {nome_prisma(skill)}" if lm else
-              f"◐ Nota {nota}/4. Ainda refletida; virou uma centelha guardada para tentar com calma.")
-        if not lm:
-            acoes.guardar(skill, args.pergunta or f'Pergunta da sessão sobre {nome_prisma(skill)}')
-        avisar_degraus(plan)
-        botoes([b for b in proximos_botoes(plan) if b['rodar'].startswith('subir')] or proximos_botoes(plan))
         return
 
 
