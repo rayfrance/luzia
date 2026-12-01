@@ -34,7 +34,7 @@ from urllib.parse import parse_qs, urlparse
 if 'luzia' not in sys.modules:  # checkout de desenvolvimento; pelo lz.py o pacote já foi carregado
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from luzia import (acesso, acoes, arquivos, banco, entregas, jogo, leituras, modelo, observer, pedidos, prismas,  # noqa: E402
+from luzia import (acesso, acoes, agente, arquivos, banco, entregas, jogo, leituras, modelo, observer, pedidos, prismas,  # noqa: E402
                    pipeline, propriedade, trajetoria)
 
 HERE = Path(__file__).resolve().parent
@@ -177,6 +177,11 @@ def _hero(centelhas: list[dict]) -> str | None:
     return cand[0]['id'] if cand else None
 
 
+def _aguardando(e) -> dict:
+    return {'aguardando_agente': True, 'pedido': e.pedido['id'],
+            'mensagem': 'Pedido enviado ao seu agente: ele faz na sua próxima mensagem no Claude Code.'}
+
+
 def estado() -> dict:
     state = pipeline.load_state()
     plan = state.get('plano', {})
@@ -184,6 +189,10 @@ def estado() -> dict:
         # antes da triagem: o painel abre os primeiros passos e já deixa configurar o modelo
         return {'vazio': True, 'modelo': modelo.status(), 'modelo_pronto': modelo.pronto(), 'lumens': []}
     cwd = repo_cwd()
+    try:
+        pend_agente = len(agente.pendentes())
+    except Exception:
+        pend_agente = 0
     lista = [_enriquecer_avanco(a, cwd) for a in acoes.todas(plan, descartados=True)]
 
     with trajetoria.abrir() as con:
@@ -302,6 +311,7 @@ def estado() -> dict:
         'ritmo': r_ritmo,
         'modelo': modelo.status(),
         'modelo_pronto': modelo.pronto(),
+        'pendentes_agente': pend_agente,
         'triagem_modelo': triagem_modelo,  # modelo e data da chamada da triagem (None se o registro não existe)
         'leituras_vencidas': leituras_vencidas,
         'regras': {
@@ -603,7 +613,8 @@ class Handler(BaseHTTPRequestHandler):
                 nivel, meta = numero('nivel', 'nível'), numero('meta', 'meta')
                 p = pedidos.abrir(con, tipo, prisma, str(dados.get('motivo', '')).strip())
                 if tipo in ('incluir', 'mudar_meta', 'dividir') and dados.get('propor', True):
-                    p = pedidos.propor(con, p['id'], nivel=nivel, meta=meta)
+                    with agente.execucao(['pedido', 'ajustar', str(p['id'])], origem='painel'):
+                        p = pedidos.propor(con, p['id'], nivel=nivel, meta=meta)
                 return p
             if acao not in ('ajustar', 'propor', 'aceitar', 'recusar'):
                 raise ValueError('ação de pedido inválida')
@@ -623,7 +634,8 @@ class Handler(BaseHTTPRequestHandler):
                 if palavras is not None and not (isinstance(palavras, list) and all(isinstance(x, str) for x in palavras)):
                     raise ValueError('palavras: envie a lista de palavras-chave')
                 nota = str(dados.get('nota') or '').strip()[:300] or None
-                return pedidos.propor(con, pid, partes=partes, mover=mover, palavras=palavras or None, nota=nota)
+                with agente.execucao(['pedido', 'ajustar', str(pid)], origem='painel'):
+                    return pedidos.propor(con, pid, partes=partes, mover=mover, palavras=palavras or None, nota=nota)
             if acao == 'aceitar':
                 return pedidos.aceitar(con, pid)
             return pedidos.recusar(con, pid)
@@ -635,6 +647,8 @@ class Handler(BaseHTTPRequestHandler):
                     with trajetoria.abrir() as con:
                         return self._json({'ok': True, 'pedidos': pedidos.dividir_todos(con)})
                 return self._json({'ok': True, 'pedido': self._pedido(dados)})
+            except agente.AguardaAgente as e:
+                return self._json(_aguardando(e))
             except (ValueError, RuntimeError) as e:  # pedido duplicado, já decidido, id ou número inválido
                 return self._json({'erro': str(e)}, 400)
 
@@ -655,7 +669,11 @@ class Handler(BaseHTTPRequestHandler):
                         if ultima and agora - datetime.fromisoformat(ultima) < timedelta(minutes=AUTO_LEITURAS_MIN):
                             return self._json({'ok': True, 'geradas': 0, 'adiado': True})
                         trajetoria.perfil_gravar(con, 'leituras_auto_em', agora.isoformat(timespec='seconds'))
-                geradas = leituras.gerar(con, alvos=alvos)
+                try:
+                    with agente.execucao(['leituras'], origem='painel'):
+                        geradas = leituras.gerar(con, alvos=alvos)
+                except agente.AguardaAgente as e:
+                    return self._json(_aguardando(e))
             return self._json({'ok': True, 'geradas': geradas})
 
         if path == '/api/identidade':
@@ -671,7 +689,11 @@ class Handler(BaseHTTPRequestHandler):
             if not eid.isdigit():
                 return self._json({'erro': 'id de entrega inválido'}, 400)
             from luzia import cli
-            res = cli.acender_entrega(int(eid), 'painel-acender-entrega')
+            try:
+                with agente.execucao(['acender-entrega', eid], origem='painel'):
+                    res = cli.acender_entrega(int(eid), 'painel-acender-entrega')
+            except agente.AguardaAgente as e:
+                return self._json(_aguardando(e))
             if res.get('erro'):
                 return self._json({'erro': res['erro']}, 400)
             return self._json({'ok': True, 'avancos': [a['id'] for a in res['avancos']]})
@@ -708,11 +730,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({'ok': True, 'mascarar_modelo': pipeline.mascarar_modelo()})
 
         if path == '/api/agente':
-            agente = dados.get('agente')
-            if agente not in AGENTES:
+            qual = dados.get('agente')
+            if qual not in AGENTES:
                 return self._json({'erro': 'agente inválido'}, 400)
             cfg = pipeline.read_json(pipeline.OBSERVER_CFG, {})
-            cfg['agente'] = agente
+            cfg['agente'] = qual
             arquivos.gravar_json(pipeline.OBSERVER_CFG, cfg)
             return self._json({'ok': True})
 
@@ -756,7 +778,10 @@ class Handler(BaseHTTPRequestHandler):
             from luzia import cli
             alvo = str(dados.get('prisma') or dados.get('skill') or '')[:120]
             try:
-                res = cli.gerar_trecho(alvo, 'painel-acender')
+                with agente.execucao(['trecho', alvo], origem='painel'):
+                    res = cli.gerar_trecho(alvo, 'painel-acender')
+            except agente.AguardaAgente as e:
+                return self._json(_aguardando(e))
             except Exception as e:  # sem modelo, sem chave ou sem internet: mensagem clara, nada gravado
                 arquivos.registrar_erro('server acender', e)
                 return self._json({'erro': f'não deu para acender centelhas sem o modelo ({modelo.resumo_erro(e)})'}, 400)

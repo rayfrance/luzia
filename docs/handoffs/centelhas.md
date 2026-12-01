@@ -60,6 +60,15 @@ Instalação pelo GitHub numa configuração isolada (`CLAUDE_CONFIG_DIR` tempor
 - O modelo foi instruído a usar essas fontes para escolher prismas e centelhas aderentes ao trabalho real, sem citar prompts literais nem nomes de projeto. Triagem real com histórico sintético de dados (29 s) gerou prismas e centelhas de ML, dbt/Spark, SQL e containers.
 - `EXT_AREA` cobre também dados, infraestrutura e segurança (R, Go, Terraform, shell, KQL, YARA...).
 
+## Git flow regularizado (01/12)
+- #1 `feature/centelhas` → `develop` (merge da Rayane); #2 saiu ao contrário (`develop` → `feature/centelhas`), sem efeito; #3 release `develop` → `main`, tag `v0.4.6`. `main` é a branch padrão e a versão oficial (testadores e instalações da Rayane). Features saem de `develop` e chegam à `main` por release.
+- A instalação da Rayane foi refeita a partir da `main` (marketplace clonado na `main`); a linha de status aponta para a cópia do marketplace. A Luzia antiga (hooks e comandos de `ai4good-sem2`) foi removida, com backup em `~/.luzia-backups/antes-0.4.6-20261201`.
+
+## Modelo do agente da sessão (0.5.0, branch `feature/modelo-do-agente`)
+- Provedor `agente` (padrão para instalações novas): o Python prepara o pedido em arquivo (`luzia/agente.py`), o agente gera o JSON num subagente e `cli responder` valida e reexecuta o comando; a cadeia guarda as respostas pela ordem da chamada (sem repetir as já dadas). Sem chave nem SDK; chave de API continua opcional. Spec em `docs/specs/2026-12-01-modelo-do-agente.md`.
+- Painel: ações que precisam do modelo vão para o agente (aviso `[Luzia · pedido ao modelo]` no próximo prompt); análises automáticas desligadas no modo agente.
+- Verificado: 568 testes; triagem real de ponta a ponta com subagente (2 pedidos na mesma cadeia, 9 prismas com 3+ centelhas, registro `agente/claude-sonnet-5-5`); instalação isolada da branch mostrando 0.5.0 sem pedir chave.
+
 ## Pendências
 - Mandar os convites (mensagem com data final a definir).
 - Nome completo da autora nos manifestos: decisão em aberto.

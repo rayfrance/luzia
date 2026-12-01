@@ -31,8 +31,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-from . import (acoes, arquivos, banco, entregas, jogo, leituras, modelo, observer, pedidos, pipeline, planner, prismas, propriedade,
-               trajetoria, triage)
+from . import (acoes, agente, arquivos, banco, entregas, jogo, leituras, modelo, observer, pedidos, pipeline, planner,
+               prismas, propriedade, trajetoria, triage)
 from .privacy import Redactor, SemMascara
 
 PAINEL = 'http://127.0.0.1:8501'  # nunca `localhost`: pode resolver para ::1, fora da porta exclusiva
@@ -245,6 +245,8 @@ def completar_meta(rotulo: str = 'triage-meta') -> list[str]:
 
     plan = pipeline.load_state().get('plano', {})
     faltam = prismas_com_meta_curta(plan)
+    if faltam and modelo.usa_agente():
+        return _completar_meta_lote(plan, faltam, rotulo)
 
     def pedir(skill: str):
         try:
@@ -267,6 +269,42 @@ def completar_meta(rotulo: str = 'triage-meta') -> list[str]:
         jogo.sincronizar(plan)
     with trajetoria.abrir() as con:
         jogo.fixar_alvos(con, plan, refazer=True, meta_curta_padrao=True)  # a triagem define a trajetória
+    return feitos
+
+
+def _completar_meta_lote(plan: dict, faltam: list[str], rotulo: str) -> list[str]:
+    """Modo agente: um pedido só com todos os prismas de meta curta (3 centelhas novas para cada)."""
+    t0 = time.perf_counter()
+    descartes = jogo.motivos_descartados()
+    payload = {'objetivo': plan.get('aonde_quer_chegar', {}), 'prismas': []}
+    for skill in faltam:
+        s = next((x for x in plan.get('skills', []) if x['nome'] == skill), {})
+        existentes = [f for f in acoes.todas(plan, descartados=True) if (f.get('skill_plano') or f.get('skill')) == skill]
+        payload['prismas'].append({
+            'nome': skill, 'luz_propria_pct': 0, 'evidencia': s.get('evidencia', ''),
+            'feixes_existentes': [{'titulo': f.get('titulo'), 'estado': f.get('estado')} for f in existentes],
+            'feixes_descartados_pela_pessoa': [m for m in descartes if jogo.skill_de(m.get('skill') or '', plan) == skill],
+        })
+    result, record = pipeline.run_plan(payload, prep_seconds=time.perf_counter() - t0, label=rotulo,
+                                       schema=planner.TRECHOS_LOTE_SCHEMA,
+                                       intro='Trajetória salva da pessoa e os prismas que precisam de 3 novas centelhas cada:')
+    respostas = [x for x in (result.plan or {}).get('prismas') or [] if isinstance(x, dict)]
+    trechos, feitos = list(plan.get('trechos', [])), []
+    for i, skill in enumerate(faltam):
+        r = next((x for x in respostas if str(x.get('skill', '')).strip().lower() == skill.lower()), None)
+        r = r or (respostas[i] if i < len(respostas) else {})
+        novas = [a for a in (r.get('acoes') or []) if isinstance(a, dict) and a.get('titulo')][:3]
+        for a in novas:  # a centelha é do prisma pedido, mesmo que o modelo escreva outro nome
+            a['skill'] = skill
+        if novas:
+            trechos.append({'skill': skill, 'quando': record['quando'], 'acoes': novas})
+            feitos.append(skill)
+    if feitos:
+        pipeline.update_state({'trechos': trechos}, record)
+        plan = pipeline.load_state().get('plano', {})
+        jogo.sincronizar(plan)
+    with trajetoria.abrir() as con:
+        jogo.fixar_alvos(con, plan, refazer=True, meta_curta_padrao=True)
     return feitos
 
 
@@ -936,7 +974,8 @@ def _pedido(con, sub: str, extras: list[str], args) -> None:
         motivo = args.motivo if args.motivo != 'nao_faz_sentido' else ''
         p = pedidos.abrir(con, tipo, nome_pedido, motivo)
         if tipo in ('incluir', 'mudar_meta', 'dividir', 'arquivar', 'reativar'):
-            p = pedidos.propor(con, p['id'])
+            with agente.retomando(['pedido', 'ajustar', str(p['id'])]):  # modo agente: retoma este pedido
+                p = pedidos.propor(con, p['id'])
         print(f"✦ **Pedido `#{p['id']}` aberto** · {p['tipo']} · **{nome_prisma(p['prisma'])}** · {p['estado']}")
         if p.get('motivo'):
             print(f"- **Motivo:** {p['motivo']}")
@@ -1371,7 +1410,7 @@ def cmd_privacidade(valor: str, restantes: list[str]) -> None:
 COMANDOS = [
     'hoje', 'triage', 'trajetoria', 'next-level', 'rota',
     'entregas', 'entrega', 'acender-entrega', 'feedback-progress', 'feedback-skills-opportunities', 'identidade',
-    'leituras', 'analises', 'foco', 'agente',
+    'leituras', 'analises', 'foco', 'agente', 'responder', 'pendentes',
     'avancos', 'centelhas', 'acoes', 'fazer', 'converter', 'prompt', 'registrar', 'confirmar', 'descartar', 'restaurar',
     'subir', 'acender', 'trecho', 'pedido', 'dividir', 'dividir-todos',
     'dossie', 'fila', 'enviar', 'career-map', 'modo', 'modelo', 'acesso', 'privacidade', 'diagnostico', 'configurar',
@@ -1457,7 +1496,8 @@ def cmd_diagnostico() -> None:
     print(f"Python: {v.major}.{v.minor}.{v.micro} " + ('ok' if v >= (3, 11) else '(precisa ser 3.11 ou mais novo)'))
     print(f'Pasta de dados: {arquivos.PRIVATE}')
     print(f"Modelo: {st['nome_provedor']} · SDK: " + ('instalado' if st['sdk_instalado'] else f"falta (python -m pip install {st['pip']})"))
-    print('Chave do modelo: ' + ('configurada' if st['chave_configurada'] else 'FALTANDO (painel > Ajustes, nunca no chat)'))
+    print('Chave do modelo: ' + ('não precisa (o modelo é o da sua sessão)' if st.get('agente')
+                                 else 'configurada' if st['chave_configurada'] else 'FALTANDO (painel > Ajustes, nunca no chat)'))
     print('Triagem/plano: ' + ('existe' if tem_plano else 'ainda não feita'))
     print('git: ' + ('encontrado' if shutil.which('git') else 'NÃO encontrado no PATH'))
     proximo = ({'rotulo': 'Ver hoje', 'descricao': 'onde você está e o próximo passo', 'rodar': 'hoje'} if tem_plano
@@ -1466,9 +1506,27 @@ def cmd_diagnostico() -> None:
            'Como seguimos?')
 
 
+def imprimir_pedido_ao_agente(pedido: dict) -> None:
+    """O bloco que o agente segue (comandos e skills explicam): gerar o JSON e rodar `responder`."""
+    print(f"◐ A Luzia precisa do modelo da sua sessão para seguir (pedido `{pedido['id']}` · {pedido['rotulo']}).")
+    print('Leia o pedido, responda só com o JSON no formato do fim dele, grave no arquivo de resposta e rode o comando abaixo.')
+    print(f"LUZIA_AGENTE={pedido['id']}")
+    print(f"LUZIA_AGENTE_PEDIDO={pedido['arquivo']}")
+    print(f"LUZIA_AGENTE_RESPOSTA={pedido['resposta']}")
+    print(f"LUZIA_AGENTE_RESPONDER={CLI} responder {pedido['id']} --arquivo '{pedido['resposta']}' --modelo '<seu modelo>'")
+
+
 def main() -> None:
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
+    try:
+        with agente.execucao(sys.argv[1:]):
+            _main()
+    except agente.AguardaAgente as e:
+        imprimir_pedido_ao_agente(e.pedido)
+
+
+def _main() -> None:
     class _Parser(argparse.ArgumentParser):
         """Erro de argumento em português, com botões, no lugar do `usage:` cru do argparse (teste com testadores, 24/11)."""
 
@@ -1506,6 +1564,8 @@ def main() -> None:
     ap.add_argument('--partes', nargs='+', default=None, help='pedido ajustar (dividir): nomes das habilidades')
     ap.add_argument('--mover', action='append', default=None, help='pedido ajustar (dividir): <avanço>=<habilidade>')
     ap.add_argument('--base-url', default='', help='modelo usar: endereço do provedor compatível com OpenAI')
+    ap.add_argument('--arquivo', default='', help='responder: arquivo com o JSON que o agente gerou')
+    ap.add_argument('--modelo', default='', help='responder: o modelo do agente que gerou a resposta (para o registro)')
     ap.add_argument('--todas', action='store_true', help='leituras: inclui as entregas antigas, não só as mais recentes')
     ap.add_argument('--prompt-arquivo', default='', help='foco: arquivo temporário com o texto do pedido (nunca é gravado)')
     ap.add_argument('--arquivos', nargs='+', default=[], help='foco: caminhos editados; o código é lido do git diff e nunca gravado')
@@ -1528,6 +1588,37 @@ def main() -> None:
 
     entrada_path = Path(args.entrada)
     rotulo = args.rotulo or f'cmd-{args.comando}'
+
+    if args.comando == 'responder':
+        pedido, erros = agente.responder(args.valor, args.arquivo, args.modelo)
+        if erros:
+            print('◐ A resposta não foi aceita: ' + '; '.join(erros) + '.')
+            if pedido:
+                imprimir_pedido_ao_agente(pedido)
+            return
+        if not pedido.get('rodar'):
+            print('✦ Resposta guardada.')
+            return
+        argv_antes = sys.argv
+        sys.argv = [sys.argv[0], *pedido['rodar']]
+        try:
+            with agente.na_cadeia(pedido):
+                _main()  # o comando que pediu, agora com a resposta; um novo pedido sobe para `main`
+        finally:
+            sys.argv = argv_antes
+        return
+
+    if args.comando == 'pendentes':
+        lista = agente.pendentes()
+        if not lista:
+            print('✦ Nenhum pedido ao modelo da sessão esperando resposta.')
+            botoes(proximos_botoes(pipeline.load_state().get('plano', {})) or [BT_PAINEL])
+            return
+        print(f"## Luzia · {plural(len(lista), 'pedido', 'pedidos')} ao modelo da sessão")
+        for p in lista:
+            print(f"- `{p['id']}` · {p['rotulo']} · {p['criado_em'][:16].replace('T', ' ')}")
+        imprimir_pedido_ao_agente(lista[0])
+        return
 
     if args.comando == 'modo':
         bts_foco = [
@@ -1587,11 +1678,19 @@ def main() -> None:
     if args.comando == 'modelo':
         s = modelo.status()
         print('## Luzia · Modelo')
+        if s['agente']:
+            print('**Seu agente (Claude Code)**: a Luzia usa o modelo da sua sessão. Não precisa de chave nem de SDK; '
+                  'nada a testar.')
+            print('Para o painel agir sozinho, dá para escolher um provedor com chave: `modelo usar <provedor> <modelo>` '
+                  'ou Ajustes > Modelo. A chave nunca passa pelo chat.')
+            botoes([BT_TRAJETORIA, BT_PAINEL], 'O que você quer ver agora?')
+            return
         print(f"**{s['nome_provedor']}** · `{s['modelo']}`" + (f" · {s['base_url']}" if s.get('base_url') else ''))
         print(f"chave: {'configurada' if s['chave_configurada'] else 'FALTANDO'} · "
               f"SDK: {'instalado' if s['sdk_instalado'] else 'falta: python -m pip install ' + s['pip']}")
-        print('Troque em Ajustes > Modelo da Luzia, no painel, ou pelo chat: `modelo usar <provedor> <modelo>`. '
-              'A chave nunca passa pelo chat: coloque-a no painel ou no .env desta máquina.')
+        print('Troque em Ajustes > Modelo da Luzia, no painel, ou pelo chat: `modelo usar <provedor> <modelo>`, '
+              "ou volte ao modelo da sessão com `modelo usar agente sessao`. A chave nunca passa pelo chat: coloque-a no "
+              'painel ou no .env desta máquina.')
         if args.valor != 'testar':
             livres = [v['nome'] for v in modelo.PROVEDORES.values() if v.get('gratuito')]
             print(f"Com opção gratuita (sugestão): {', '.join(livres)}. No plano gratuito, o provedor pode usar os dados "
