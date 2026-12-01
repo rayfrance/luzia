@@ -407,6 +407,7 @@ def test_corpo_invalido_tipo_errado_e_rota_desconhecida(api):
 
 
 def test_validacoes_de_cada_acao_devolvem_400_ou_404_sem_gravar(api, privado):
+    modelo_antes = (privado / 'modelo.json').read_text(encoding='utf-8')  # a fixture grava o caminho por API (0.5.0)
     casos = [
         ('/api/modo', {'modo': 'inventado'}, 400, 'modo inválido'),
         ('/api/agente', {'agente': 'inventado'}, 400, 'agente inválido'),
@@ -422,7 +423,7 @@ def test_validacoes_de_cada_acao_devolvem_400_ou_404_sem_gravar(api, privado):
         assert c == codigo and trecho in r.get('erro', ''), (caminho, corpo, c, r)
     cfg = json.loads((privado / 'observer.json').read_text(encoding='utf-8'))
     assert cfg['modo'] == 'ativo' and cfg.get('agente', 'claude-code') == 'claude-code'
-    assert not (privado / 'modelo.json').exists()
+    assert (privado / 'modelo.json').read_text(encoding='utf-8') == modelo_antes  # nenhuma validação gravou nada
 
 
 def test_acender_sem_modelo_devolve_400_e_nao_grava_avancos(api, monkeypatch):

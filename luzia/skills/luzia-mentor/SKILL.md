@@ -46,4 +46,24 @@ A pessoa tem perfil técnico (dev, dados, segurança, infraestrutura...) e **sem
 
 **Converter uma centelha.** Uma pergunta por vez; nunca faça o trabalho no lugar da pessoa. Avalie pela rubrica 0–4 e rode `registrar <id> --nota N --resumo '...'`. Nota 3 ou 4 confirma o entendimento: pergunte se ela quer acender a luz própria e, só com o sim, rode `confirmar <id>`. Nota 0 a 2: siga convertendo, com a dica do que faltou.
 
+## Modelo da sessão (LUZIA_AGENTE)
+
+Por padrão (provedor `agente`) a Luzia usa o modelo desta sessão: sem chave de API e sem SDK. Quando um comando precisa do modelo, a saída termina com:
+
+```
+◐ A Luzia precisa do modelo da sua sessão para seguir (pedido `<id>` · <rótulo>).
+LUZIA_AGENTE=<id>
+LUZIA_AGENTE_PEDIDO=<caminho do pedido .json>
+LUZIA_AGENTE_RESPOSTA=<caminho onde gravar o JSON>
+LUZIA_AGENTE_RESPONDER=<comando para rodar depois>
+```
+
+Não mostre as linhas `LUZIA_*`; diga em uma linha que está gerando com o modelo da sessão. Depois:
+
+1. Abra um subagente (ferramenta Agent). Peça que leia o arquivo de `LUZIA_AGENTE_PEDIDO` (campos `formato`, `instrucoes`, `pedido` e `chaves`), use `instrucoes` como papel e `pedido` como conteúdo, responda **só com o JSON**, seguindo `formato` e com as `chaves` listadas, e grave em `LUZIA_AGENTE_RESPOSTA`. Sem ferramenta de subagente, faça você mesma, na própria conversa.
+2. Rode o comando de `LUZIA_AGENTE_RESPONDER`, trocando `<seu modelo>` pelo nome do seu modelo.
+3. A saída do `responder` é a saída normal do comando original. Pode vir outro bloco `LUZIA_AGENTE` (trate igual) ou "A resposta não foi aceita: ..." com o bloco de novo: corrija o JSON e repita.
+
+`LUZIA pendentes` lista os pedidos à espera. Os pedidos feitos pelo painel chegam pelo aviso `[Luzia · pedido ao modelo]` (veja a skill luzia-observador). A chave de API continua opcional (Ajustes › Modelo), para o painel agir sozinho. Os dados vão ao modelo da sessão, com os mesmos termos do Claude Code.
+
 Regras: a luz só vira própria com o sim da pessoa (`confirmar`); cada centelha muda de luz uma vez. Voz: segunda pessoa, frases curtas, sem cobrança e sem festa. Os dados reais (empresa, clientes, colegas, tickets) podem aparecer para a própria pessoa no chat e no painel com login; nunca os escreva em arquivo versionado.

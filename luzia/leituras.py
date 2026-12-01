@@ -254,6 +254,7 @@ def vencidas(con: sqlite3.Connection, entregas_max: int | None = None) -> list[t
 
 
 TAMANHO_LOTE = 8  # alvos por chamada: um banco grande não vira um prompt gigante
+LOTE_AGENTE = 40  # no modo agente: um pedido só (reexecução determinística)
 
 
 def gerar(con: sqlite3.Connection, alvos: list[tuple[str, str]] | None = None) -> int:
@@ -262,7 +263,10 @@ def gerar(con: sqlite3.Connection, alvos: list[tuple[str, str]] | None = None) -
     Devolve quantas leituras entraram (um lote que falhou ou veio incompleto não grava nada, e os outros seguem).
     """
     lista = list(dict.fromkeys(alvos if alvos is not None else vencidas(con)))
-    return sum(_gerar_lote(con, lista[i:i + TAMANHO_LOTE]) for i in range(0, len(lista), TAMANHO_LOTE))
+    from . import modelo
+    # no modo agente, um pedido só (até LOTE_AGENTE): a reexecução fica determinística e o modelo da sessão dá conta
+    tamanho = LOTE_AGENTE if modelo.usa_agente() else TAMANHO_LOTE
+    return sum(_gerar_lote(con, lista[i:i + tamanho]) for i in range(0, len(lista), tamanho))
 
 
 def _gerar_lote(con: sqlite3.Connection, lista: list[tuple[str, str]]) -> int:

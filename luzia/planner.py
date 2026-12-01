@@ -137,6 +137,13 @@ esse nome. Nada parecido com os feixes já existentes ou descartados recebidos. 
 no repositório de trabalho; dificuldade compatível com a luz própria que ela já tem nessa skill.
 {REGRAS_ACOES}"""
 
+TRECHOS_LOTE_SCHEMA = f"""Devolva exatamente este JSON (3 centelhas novas para CADA prisma pedido, no modo agente):
+{{
+  "prismas": [
+    {{"skill": "<o nome exato do prisma pedido>", "acoes": [{ACAO_SCHEMA}, ...3 ações]}}
+  ]
+}}"""
+
 OPPORTUNITIES_SCHEMA = f"""Devolva exatamente este JSON:
 {{
   "resumo_sessao": str,

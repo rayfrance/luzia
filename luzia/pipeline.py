@@ -320,7 +320,14 @@ def run_plan(
     if mascarou:
         intro = (intro or planner.INTRO_PADRAO) + ' (mascarados localmente: marcadores entre colchetes substituem nomes)'
     prompt = planner.build_prompt(enviado, schema or planner.TRIAGE_SCHEMA, intro)
-    result = planner.call_llm(prompt)
+    from . import modelo as _modelo
+    if _modelo.usa_agente():  # o agente da sessão responde: devolve a resposta já dada ou pede uma (AguardaAgente)
+        from . import agente
+        resp = agente.obter(planner.SYSTEM, prompt, label, schema or planner.TRIAGE_SCHEMA)
+        result = planner.LLMResult(plan=resp['json'], raw=json.dumps(resp['json'], ensure_ascii=False), seconds=0.0,
+                                   tokens_in=0, tokens_out=0, model=f"agente/{resp.get('modelo') or 'sessao'}")
+    else:
+        result = planner.call_llm(prompt)
     ai_hist = payload.get('historico_compartilhado_ia') or {}
     record = {
         'quando': datetime.now().isoformat(timespec='seconds'),

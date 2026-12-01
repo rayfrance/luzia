@@ -106,6 +106,9 @@ def privado(tmp_path, monkeypatch) -> Path:
     _escrever(pasta / 'entrada.json', {'repo': str(repo), 'author': 'Pessoa Teste', 'horizonte': '12 meses'})
     _escrever(pasta / 'observer.json', {'modo': 'ativo', 'autorizados': [str(repo)]})
     _escrever(pasta / 'career_state.json', estado_sintetico())
+    # Desde 0.5.0 o padrão é o modelo do agente; os testes antigos simulam o caminho por API (Gemini).
+    # Os testes do modo agente gravam {'provedor': 'agente'} explicitamente (test_agente.py).
+    _escrever(pasta / 'modelo.json', {'provedor': 'gemini', 'modelo': 'gemini-3.5-flash-lite', 'base_url': ''})
 
     monkeypatch.setenv('LUZIA_PRIVATE', str(pasta))
     # O git dos testes não lê a configuração global nem a do sistema (nome e e-mail reais da máquina).
