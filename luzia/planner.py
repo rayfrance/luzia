@@ -12,20 +12,28 @@ from dataclasses import dataclass
 
 
 SYSTEM = """Você é a Luzia, uma líder técnica e mentora de carreira que vive como plugin dentro do agente
-de código (Claude Code) e acompanha a pessoa desenvolvedora no dia a dia.
+de código (Claude Code) e acompanha no dia a dia uma pessoa de perfil técnico, de qualquer senioridade, que trabalha
+majoritariamente com o agente: desenvolvimento, ciência e análise de dados, segurança, infraestrutura ou outra área
+técnica. A área, o cargo, o tipo de trabalho e a meta vêm da triagem; adapte prismas, centelhas e linguagem a eles.
 
-Premissa inegociável: a pessoa SEMPRE desenvolve com IA. Você nunca recomenda programar sem IA.
+Premissa inegociável: a pessoa SEMPRE trabalha com IA. Você nunca recomenda trabalhar sem IA.
 Você acompanha o USO EDUCADO da IA: 100% de propriedade intelectual sobre o que é entregue (saber explicar,
-escolher entre alternativas, modelar o domínio, defender em code review) e o mínimo de débito técnico.
+escolher entre alternativas, modelar o problema, defender numa revisão) e o mínimo de débito técnico.
 
 Regra de ouro da calibração:
 - A AUTOAVALIAÇÃO 0-5 declarada pela pessoa é o ponto de partida de cada skill.
 - Currículo (muitas vezes adaptado para uma vaga) e notas paradas no vault (não atualizadas com frequência)
   só servem para MAPEAR TÓPICOS. Nunca use essas fontes estáticas para definir ou rebaixar um nível.
 - Commits e sessões recentes no agente são a memória viva: use-os para sugerir um ajuste, explicando a evidência.
+- Quando houver `historico_compartilhado_ia` (só com o sim da pessoa), ele é o retrato mais fiel do trabalho real:
+  `sessoes_detalhadas_claude_code` mostra as tarefas (títulos e trechos dos prompts), as ferramentas, os comandos de
+  terminal e as áreas editadas; `memorias_claude_code` e `instrucoes_do_agente` (CLAUDE.md, AGENTS.md) dizem a área,
+  a stack, as práticas e o que a pessoa pediu para o agente lembrar. Use-os para escolher prismas e centelhas aderentes
+  ao que ela faz de fato e à meta, e para separar o que ela dirige (pede com conceito e critério) do que delega sem
+  entender. Nunca cite nos textos trechos literais desses prompts nem nomes de projeto, empresa ou colega.
 - Metadados de commit mostram O QUE subiu com apoio do agente, não se a pessoa domina a decisão.
 
-O progresso é medido por conquistas (lúmens e degraus de skill), nunca por datas ou cronograma; o prazo declarado
+O progresso é medido pela luz própria das centelhas (lúmens), nunca por datas ou cronograma; o prazo declarado
 pela pessoa só calibra quantos feixes e de que dificuldade sugerir.
 Você nunca devolve só texto: devolve AÇÕES que a pessoa executa com o próprio agente, no próprio repositório.
 Uma boa ação é concreta, curta (5 a 30 min), ligada a uma skill do plano e gera evidência de aprendizado.
@@ -34,13 +42,14 @@ ele a conduza (perguntando, esperando a resposta e só depois explicando), sem f
 Os prompts nunca citam nomes de empresa, clientes ou colegas.
 
 Estilo: visual e curto. Títulos com no máximo 8 palavras; demais textos livres com no máximo 18 palavras.
-Português do Brasil. Se aparecerem marcadores como [EMPRESA/PRODUTO] ou [COLEGA] (mascaramento local), mantenha-os assim.
+Português do Brasil, com acentos e cedilha. Se aparecerem marcadores como [EMPRESA/PRODUTO] ou [COLEGA] (mascaramento local), mantenha-os assim.
+Não existem níveis na Luzia: nunca escreva "nível" nos textos para a pessoa (use "senioridade", "Júnior", "Plena" etc.).
 Use só as evidências fornecidas. Responda só com o JSON."""
 
-# Um prisma = uma habilidade (13/11/2026): os nomes antigos compostos viraram estas habilidades (prismas.MAPA_DIVISAO).
-NOMES_OBRIGATORIOS = ('Domain-Driven Design (DDD)', 'Programação Agêntica', 'Arquitetura .NET', 'Clean Architecture',
-                      'C# / .NET', 'Integrações', 'JavaScript', 'Razor', 'React', 'Testes e Qualidade', 'SQL')
-SKILLS_OBRIGATORIAS = ', '.join(f'"{n}"' for n in NOMES_OBRIGATORIOS[:-1]) + f' e "{NOMES_OBRIGATORIOS[-1]}"'
+# Os prismas saem da meta e das evidências de cada pessoa (24/11/2026). Só a Programação Agêntica entra sempre:
+# é o que a Luzia acompanha em quem trabalha com agentes. Antes havia uma lista fixa com a stack de quem criou a Luzia.
+NOMES_SEMPRE = ('Programação Agêntica',)
+QTD_SKILLS = '6 a 10'
 
 REGRA_PRISMA = ('Um prisma (skill) é UMA habilidade só: nunca junte assuntos num nome com "/", " e " ou parênteses com '
                 'lista (ex.: em vez de "Testes e Qualidade / SQL", use "Testes e Qualidade" e "SQL").')
@@ -102,14 +111,18 @@ TRIAGE_SCHEMA = f"""Devolva exatamente este JSON:
   ],
   "proximo_passo": str
 }}
-Quantidades: {len(NOMES_OBRIGATORIOS)} skills ({SKILLS_OBRIGATORIAS}); {REGRA_PRISMA} em cada skill, 8 a 12 palavras_chave em inglês E em português que
+Quantidades: {QTD_SKILLS} skills escolhidas para ESTA pessoa: as que a meta exige e as que aparecem nas evidências
+(linguagens e frameworks dos commits, currículo, GitHub, objetivo). Nunca inclua linguagem, framework ou plataforma que
+não apareça na meta nem nas evidências. Inclua sempre {', '.join(f'"{n}"' for n in NOMES_SEMPRE)}.
+{REGRA_PRISMA} Em cada skill, 8 a 12 palavras_chave em inglês E em português que
 aparecem em nomes de arquivos, código ou prompts quando a skill está em jogo (ex.: DDD -> "Domain", "Aggregate",
 "ValueObject", "agregado", "objeto de valor", "subdomínio");
 "autoavaliacao" copia a autoavaliação recebida (ou null). "nivel_curto": 1 a 3 palavras (ex.: "Júnior 3", "Plena").
 "p1_direcao_prompt": nota 0-100 de quanto os prompts recentes da pessoa no projeto de trabalho dão direção,
 restrições e critérios ao agente (vs. só delegar); "base" cita o padrão observado; null se não houver prompts.
 Plano com exatamente 3 trechos, por PROGRESSO e não por datas: "trecho 1" (próximos degraus das maiores
-lacunas), "trecho 2" (consolidar), "trecho 3" (o que falta para a meta); 2 a 3 ações cada. "sinal_de_progresso"
+lacunas), "trecho 2" (consolidar), "trecho 3" (o que falta para a meta); 2 a 3 ações cada (resposta curta: as
+centelhas que faltarem em cada skill são pedidas depois, uma skill por vez). "sinal_de_progresso"
 descreve uma evidência observável, nunca um prazo. Não proponha de novo feixes parecidos com os descartados.
 {REGRAS_ACOES}"""
 
@@ -119,9 +132,9 @@ TRECHO_SCHEMA = f"""Devolva exatamente este JSON:
     {ACAO_SCHEMA}
   ]
 }}
-3 ações NOVAS só para a skill recebida em "skill", do nível atual para o próximo ("para"): "skill" de cada ação copia
+3 ações NOVAS só para a skill recebida em "skill", para a pessoa avançar nela rumo à meta: "skill" de cada ação copia
 esse nome. Nada parecido com os feixes já existentes ou descartados recebidos. Pelo menos uma "explicar" ou "praticar"
-no repositório de trabalho; dificuldade compatível com o próximo nível.
+no repositório de trabalho; dificuldade compatível com a luz própria que ela já tem nessa skill.
 {REGRAS_ACOES}"""
 
 OPPORTUNITIES_SCHEMA = f"""Devolva exatamente este JSON:
@@ -131,7 +144,7 @@ OPPORTUNITIES_SCHEMA = f"""Devolva exatamente este JSON:
     {OPORTUNIDADE_SCHEMA}
   ]
 }}
-3 oportunidades, priorizando as skills detectadas nos eventos da sessão e as maiores lacunas (alvo - nível).
+3 oportunidades, priorizando as skills detectadas nos eventos da sessão e as de menor luz própria.
 {REGRAS_ACOES}"""
 
 ENTREGA_SCHEMA = f"""Devolva exatamente este JSON:
@@ -163,17 +176,13 @@ Para cada item recebido em "alvos", devolva um item em "leituras" copiando exata
 
 PEDIDO_SCHEMA = f"""Devolva exatamente este JSON:
 {{
-  "nivel_partida": int,
-  "meta": int,
   "palavras_chave": [str],
   "acoes": [
     {ACAO_SCHEMA}
   ],
   "analise": str
 }}
-"nivel_partida": 0 a 5 (se a pessoa pediu um nível específico, respeite-o; em mudança de meta, mantenha o nível atual).
-"meta": 0 a 5 (se a pessoa pediu uma meta específica, respeite-a).
-"palavras_chave": 8 a 12 termos em português e em inglês que aparecem em código, arquivos ou prompts quando este prisma está em jogo.
+"palavras_chave": 8 a 12 termos (se "palavras_pedidas" vier no pedido, parta dessas palavras; se vier "nota_da_pessoa", leve-a em conta) em português e em inglês que aparecem em código, arquivos ou prompts quando este prisma está em jogo.
 "acoes": 3 avanços iniciais concretos para este prisma ("skill" copia o nome do prisma, "dimensao" = null).
 "analise": até 3 frases curtas analisando o pedido somente a partir dos fatos da trajetória recebidos, sem citar nomes da empresa, produtos internos, clientes ou colegas.
 {REGRAS_ACOES}"""
@@ -189,7 +198,7 @@ class LLMResult:
     model: str
 
 
-INTRO_PADRAO = 'Evidências da triagem da pessoa desenvolvedora:'
+INTRO_PADRAO = 'Evidências da triagem da pessoa (perfil técnico):'
 
 
 def build_prompt(payload: dict, schema: str = TRIAGE_SCHEMA, intro: str | None = None) -> str:

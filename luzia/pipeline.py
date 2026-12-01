@@ -153,8 +153,12 @@ def version() -> str:
             capture_output=True, text=True,
         ).stdout.strip()
         return sha + ('+dirty' if dirty else '')
-    except Exception:
-        return 'desconhecida'
+    except Exception:  # cópia instalada pelo marketplace não tem git: vale a versão do plugin
+        try:
+            dados = json.loads((Path(__file__).resolve().parent / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))
+            return str(dados.get('version') or 'desconhecida')
+        except Exception:
+            return 'desconhecida'
 
 
 def machine() -> str:
@@ -213,8 +217,13 @@ def build_payload(inputs: dict, redactor: Redactor) -> dict:
 
 
 def trajetoria_autoavaliacao() -> dict:
+    """Autoavaliação 0–5 que a pessoa declarou antes (só leitura do `perfil`; níveis não medem mais o progresso).
+
+    Só dos prismas ativos; serve de ponto de partida para a triagem calibrar as skills.
+    """
     with trajetoria.abrir() as con:
-        return trajetoria.declarados(con)
+        auto = trajetoria.perfil_ler(con, 'autoavaliacao', {}) or {}
+        return {p['nome']: auto[p['nome']] for p in trajetoria.prismas(con) if p['nome'] in auto}
 
 
 def log_run(record: dict) -> None:
@@ -257,6 +266,9 @@ def save_state(payload: dict, plan: dict, record: dict, hits: dict) -> None:
             'notas_vault': len((payload.get('historico_compartilhado_ia') or {}).get('notas_autorais_vault', [])),
             'sessoes_claude': len((payload.get('historico_compartilhado_ia') or {}).get('sessoes_claude_code', [])),
             'sessoes_codex': len((payload.get('historico_compartilhado_ia') or {}).get('sessoes_codex', [])),
+            'sessoes_detalhadas_claude': len((payload.get('historico_compartilhado_ia') or {}).get('sessoes_detalhadas_claude_code', [])),
+            'memorias_claude': len((payload.get('historico_compartilhado_ia') or {}).get('memorias_claude_code', [])),
+            'instrucoes_agente': len((payload.get('historico_compartilhado_ia') or {}).get('instrucoes_do_agente', [])),
         },
         'plano': plan,
         # Nome mantido por compatibilidade: com `mascarar_modelo` desligado (padrão), guarda dados reais (só no banco privado).

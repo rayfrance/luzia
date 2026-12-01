@@ -13,12 +13,13 @@ from pathlib import Path
 
 _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ('[EMAIL]', re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')),
-    ('[URL]', re.compile(r'(?:https?|file)://\S+|www\.\S+')),
+    ('[URL]', re.compile(r'(?:https?|file)://\S+|www\.\S+'
+                         r'|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|dev|app|br)(?:\.br)?(?:/\S*)?(?![\w.])')),  # acme.com.br/x
     ('[CPF]', re.compile(r'\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b')),
     ('[TELEFONE]', re.compile(r'(?:\+?55\s?)?\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}\b')),
     ('[CEP]', re.compile(r'\b\d{5}-\d{3}\b')),
     ('[PR]', re.compile(r'\b(?:PR|Pull Request)\s*#?\d+\b', re.IGNORECASE)),
-    ('[TICKET]', re.compile(r'#\d{3,}\b')),
+    ('[TICKET]', re.compile(r'#\d{3,}\b|\b[A-Z][A-Z0-9]{1,9}-\d{2,}\b')),  # #1234 e PROJ-123 (Jira, Azure)
     ('[HASH]', re.compile(r'\b[0-9a-f]{7,40}\b')),
 ]
 
@@ -106,3 +107,20 @@ class SemMascara(Redactor):
 
     def redact(self, text: str) -> str:
         return text
+
+
+
+# Segredos nunca saem da máquina, com ou sem o interruptor de mascaramento: chaves de API, tokens, chaves privadas
+# e valores depois de "senha:", "token=" etc. O histórico do agente às vezes tem um desses colado num prompt.
+_SEGREDOS = re.compile(
+    r'AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}'
+    r'|gsk_[A-Za-z0-9]{20,}|nvapi-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}'
+    r'|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
+    r'|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)')
+_ROTULO_SEGREDO = re.compile(r'(?i)\b(senha|password|passwd|pwd|token|secret|api[_-]?key|chave)(\s*[:=]\s*)["\']?[^\s"\',;]+')
+
+
+def sem_segredos(texto: str) -> str:
+    """Troca por [SEGREDO] o que parece chave, token, chave privada ou senha. Vale sempre (não depende do interruptor)."""
+    texto = _SEGREDOS.sub('[SEGREDO]', texto or '')
+    return _ROTULO_SEGREDO.sub(lambda m: f'{m.group(1)}{m.group(2)}[SEGREDO]', texto)

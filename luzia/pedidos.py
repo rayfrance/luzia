@@ -2,19 +2,21 @@
 
 Regras (spec, seções 6 e 11):
 - Um único pedido aberto ou proposto por prisma por vez.
-- "Ajustar" (`propor` com novo nível/meta) pode se repetir sem limite; cada proposta fica guardada no histórico.
+- "Ajustar" (`propor` com novas palavras-chave ou uma nota da pessoa) pode se repetir sem limite; cada proposta fica guardada no histórico.
 - Tipos `arquivar` e `reativar` não chamam o modelo.
 - Em `incluir` e `mudar_meta`, a análise da Luzia é gravada como leitura com base (`alvo_tipo='pedido'`).
-  Sem modelo (sem chave, sem internet, erro): a proposta sai do nível/meta pedidos pela pessoa (ou dos atuais),
+  Sem modelo (sem chave, sem internet, erro): a proposta sai das palavras pedidas pela pessoa (ou das atuais),
   sem análise e sem avanços ("leitura indisponível"), fica `proposto` e pode ser aceita.
-- `mudar_meta` nunca altera o nível atual nem os lúmens (e não cria `nivel_registro`).
-- `arquivar` tira o prisma dos níveis da trajetória, preservando todos os lúmens, avanços e histórico; `reativar` devolve tudo.
+- `mudar_meta` nunca altera os lúmens. Níveis e metas numéricas não medem mais o progresso (o progresso é a luz
+  própria das centelhas) e a pessoa não os vê: a proposta mostra o alvo estimado em lm (`alvo_estimado_lm`). As colunas
+  `nivel` e `meta` do prisma ficam só como dado legado e nada grava `nivel_registro`.
+- `arquivar` tira o prisma da trajetória, preservando todos os lúmens, avanços e histórico; `reativar` devolve tudo.
 - `aceitar` cria uma nova versão da trajetória (`trajetoria_versao`).
 - `dividir` (13/11/2026, um prisma = uma habilidade): sem modelo, a divisão sai de `prismas.partes` e cada avanço vai
   para a parte que casa com as palavras dele; a pessoa ajusta (renomear parte, mover avanço) antes de aceitar.
-  Aceito: cada parte vira prisma ativo com o nível e a meta do antigo (registro `pedido` no livro de níveis), os
-  avanços mudam de prisma e o antigo é arquivado. Os lúmens antigos ficam no prisma arquivado (o livro só acrescenta):
-  o progresso do nível novo conta a partir do aceite, sem perder histórico nem mudar o total de lúmens.
+  Aceito: cada parte vira prisma ativo, as centelhas mudam de prisma mantendo estado e valor em lúmens (nenhuma luz
+  se perde: a luz própria e a refletida passam para a parte) e o antigo é arquivado. Os lúmens do livro ficam como
+  estão (o livro só acrescenta), então o total de lúmens não muda.
 - Um prisma é uma habilidade só: `incluir` recusa nome composto e `reativar` recusa um prisma que já foi dividido.
 """
 
@@ -52,7 +54,7 @@ def _propostas_de(proposta_json: str | None) -> tuple[dict | None, list[dict]]:
     if isinstance(hist, list):
         atual = dados.get('atual') or (hist[-1] if hist else None)
         return atual, hist
-    if any(k in dados for k in ('nivel_partida', 'meta', 'acoes', 'partes')):
+    if any(k in dados for k in ('nivel_partida', 'meta', 'acoes', 'partes', 'palavras_chave')):
         return dados, [dados]
     return None, []
 
@@ -102,14 +104,28 @@ def _nivel(valor, padrao: int) -> int:
     return max(0, min(5, n))
 
 
-def _ganho_niveis(con: sqlite3.Connection, tipo: str, nome: str, nivel_novo: int, meta_nova: int) -> int:
-    """Diferença na soma de max(0, meta − nível) dos prismas ativos, antes × depois (spec, seção 11)."""
-    ativos = {p['nome']: p for p in trajetoria.prismas(con)}
-    antes = sum(max(0, p['meta'] - p['nivel']) for p in ativos.values())
-    depois = sum(max(0, p['meta'] - p['nivel']) for k, p in ativos.items() if k != nome)
-    if tipo != 'arquivar':
-        depois += max(0, meta_nova - nivel_novo)
-    return depois - antes
+def _estimar_alvo(con: sqlite3.Connection, nome: str, acoes_prop: list[dict]) -> int:
+    """Quanto o alvo da trajetória cresce ao incluir o prisma: soma do lm das centelhas iniciais (cada uma recebe
+    `lm_estimado`, pela mesma regra de valor das centelhas reais) ou `jogo.ALVO_PADRAO` se não houver centelhas."""
+    if not acoes_prop:
+        return jogo.ALVO_PADRAO
+    try:
+        plan = trajetoria.perfil_ler(con, 'plano') or {}
+        prog = jogo.luz(plan, con)['por_prisma']
+        nomes = jogo.nomes_de_skills(plan)
+    except Exception as e:  # sem plano legível a estimativa cai no alvo padrão, nunca trava o pedido
+        arquivos.registrar_erro('pedidos estimar alvo', e)
+        return jogo.ALVO_PADRAO
+    total = 0
+    for a in acoes_prop:
+        try:
+            lm = int(a.get('valor_lm') or jogo.valor({**a, 'skill': nome, 'skill_plano': nome}, plan, prog, nomes)[0])
+        except Exception:
+            lm = 0
+        if lm > 0:
+            a['lm_estimado'] = lm
+            total += lm
+    return total or jogo.ALVO_PADRAO
 
 
 def abrir(con: sqlite3.Connection, tipo: str, prisma: str, motivo: str = '') -> dict:
@@ -121,6 +137,10 @@ def abrir(con: sqlite3.Connection, tipo: str, prisma: str, motivo: str = '') -> 
         raise ValueError('informe o nome do prisma')
     if tipo == 'incluir':
         nome = prismas.exigir_isolado(nome)
+        linha = con.execute('SELECT estado FROM prisma WHERE nome = ?', (nome,)).fetchone()
+        if linha is not None:  # incluir de novo duplicava as centelhas iniciais (rodada geral de 24/11)
+            raise ValueError(f'o prisma {nome} já está na trajetória' if linha['estado'] == 'ativo'
+                             else f'o prisma {nome} está arquivado; peça para reativar em vez de incluir')
     elif tipo in ('dividir', 'reativar'):
         linha = con.execute('SELECT estado FROM prisma WHERE nome = ?', (nome,)).fetchone()
         if tipo == 'dividir':
@@ -133,6 +153,16 @@ def abrir(con: sqlite3.Connection, tipo: str, prisma: str, motivo: str = '') -> 
         elif linha is not None and con.execute(
                 "SELECT 1 FROM pedido WHERE tipo = 'dividir' AND estado = 'aceito' AND prisma = ?", (nome,)).fetchone():
             raise ValueError(f'o prisma {nome} foi dividido em habilidades; reative uma delas')
+        elif linha is None:  # reativar só o que existe e está arquivado (teste com testadores, 24/11)
+            raise ValueError(f'prisma desconhecido: {nome}')
+        elif linha['estado'] != 'arquivado':
+            raise ValueError(f'o prisma {nome} já está ativo')
+    elif tipo == 'arquivar':
+        linha = con.execute('SELECT estado FROM prisma WHERE nome = ?', (nome,)).fetchone()
+        if linha is None:
+            raise ValueError(f'prisma desconhecido: {nome}')
+        if linha['estado'] != 'ativo':
+            raise ValueError(f'o prisma {nome} já está arquivado')
     motivo_limpo = _limpar((motivo or '').strip())
     with banco.transacao(con):
         aberto = con.execute(
@@ -210,7 +240,6 @@ def _propor_dividir(con: sqlite3.Connection, r: sqlite3.Row, partes: list[str] |
             raise ValueError(f'a parte {p} não está nesta divisão ({", ".join(nomes)})')
         movidos[a] = p
     palavras = prismas.repartir_palavras(palavras_antigas, nomes)
-    lacuna = max(0, mt - nv)
     prop = {
         'partes': [{'nome': n, 'nivel': nv, 'meta': mt, 'palavras': palavras[n]} for n in nomes],
         'avancos': _destinos(con, antigo, nomes, palavras, movidos),
@@ -219,7 +248,6 @@ def _propor_dividir(con: sqlite3.Connection, r: sqlite3.Row, partes: list[str] |
         'meta': mt,
         'palavras_chave': palavras_antigas,
         'acoes': [],
-        'ganho_niveis': lacuna * len(nomes) - lacuna,
         'quando': _agora(),
     }
     with banco.transacao(con):
@@ -229,10 +257,13 @@ def _propor_dividir(con: sqlite3.Connection, r: sqlite3.Row, partes: list[str] |
 
 
 def propor(con: sqlite3.Connection, pedido_id: int, nivel: int | None = None, meta: int | None = None,
-           partes: list[str] | None = None, mover: dict[str, str] | None = None) -> dict:
+           partes: list[str] | None = None, mover: dict[str, str] | None = None,
+           palavras: list[str] | None = None, nota: str | None = None) -> dict:
     """Gera (ou ajusta) a proposta de mudança da Luzia e registra no histórico de propostas do pedido.
 
     `partes` e `mover` só valem para `dividir`: os nomes das habilidades e {id do avanço: parte de destino}.
+    `palavras` (substitui as palavras-chave da proposta) e `nota` (texto livre da pessoa, levado ao modelo) ajustam
+    `incluir` e `mudar_meta`. `nivel` e `meta` são dado legado (compatibilidade): nada visível depende deles.
     """
     r = con.execute('SELECT * FROM pedido WHERE id = ?', (int(pedido_id),)).fetchone()
     if r is None:
@@ -262,7 +293,7 @@ def propor(con: sqlite3.Connection, pedido_id: int, nivel: int | None = None, me
             'meta': mt_prop,
             'palavras_chave': palavras_atuais,
             'acoes': [],
-            'ganho_niveis': _ganho_niveis(con, tipo, nome, nv_prop, mt_prop),
+            'alvo_estimado_lm': 0,
             'quando': _agora(),
         }
         novo_hist = [*hist, prop]
@@ -277,8 +308,10 @@ def propor(con: sqlite3.Connection, pedido_id: int, nivel: int | None = None, me
     # Tipos 'incluir' e 'mudar_meta' consultam o modelo e gravam leitura com base
     b = leituras.base(con, 'pedido', str(pid))
     b_hash = leituras.hash_base(b)
-    nv_pedido = nv_atual if tipo == 'mudar_meta' else (int(nivel) if nivel is not None else None)
-    mt_pedido = int(meta) if meta is not None else None
+    nv_pedido = nv_atual if tipo == 'mudar_meta' else (int(nivel) if nivel is not None else None)  # legado
+    mt_pedido = int(meta) if meta is not None else None  # legado
+    palavras_pedidas = [str(w).strip() for w in (palavras or []) if str(w).strip()]
+    nota_pessoa = _limpar(nota or '')
     payload = {
         'base': b,
         'pedido': {
@@ -286,10 +319,9 @@ def propor(con: sqlite3.Connection, pedido_id: int, nivel: int | None = None, me
             'tipo': tipo,
             'prisma': nome,
             'motivo': r['motivo'] or '',
-            'nivel_atual': nv_atual if atual_prisma is not None else None,
-            'meta_atual': mt_atual if atual_prisma is not None else None,
-            'nivel_solicitado': nv_pedido,
-            'meta_solicitada': mt_pedido,
+            'palavras_atuais': palavras_atuais,
+            'palavras_pedidas': palavras_pedidas or None,
+            'nota_da_pessoa': nota_pessoa or None,
         },
     }
     t0 = time.perf_counter()
@@ -301,7 +333,7 @@ def propor(con: sqlite3.Connection, pedido_id: int, nivel: int | None = None, me
             label='pedido-propor',
             save_current_state=False,
             schema=planner.PEDIDO_SCHEMA,
-            intro='Fatos da trajetória atual e pedido de mudança feito pela pessoa desenvolvedora:',
+            intro='Fatos da trajetória atual e pedido de mudança feito pela pessoa:',
         )
         dados_llm = res.plan if isinstance(res.plan, dict) else {}
     except Exception as e:  # sem modelo, sem chave ou sem internet: a proposta sai dos valores da própria pessoa
@@ -321,7 +353,8 @@ def propor(con: sqlite3.Connection, pedido_id: int, nivel: int | None = None, me
     else:
         mt_final = _nivel(dados_llm.get('meta'), mt_atual or 4)
 
-    palavras = [str(w).strip() for w in (dados_llm.get('palavras_chave') or palavras_atuais) if str(w).strip()]
+    palavras = palavras_pedidas or [str(w).strip() for w in (dados_llm.get('palavras_chave') or palavras_atuais)
+                                    if str(w).strip()]
     if not palavras and indisponivel:  # fato, não leitura: as palavras do próprio nome do prisma
         palavras = [w for w in nome.replace('/', ' ').split() if len(w) >= 4]
     acoes_brutas = [a for a in (dados_llm.get('acoes') or []) if isinstance(a, dict) and a.get('titulo')][:3]
@@ -337,9 +370,11 @@ def propor(con: sqlite3.Connection, pedido_id: int, nivel: int | None = None, me
         'palavras_chave': palavras,
         'acoes': acoes_brutas,
         'analise': analise,
-        'ganho_niveis': _ganho_niveis(con, tipo, nome, nv_final, mt_final),
+        'alvo_estimado_lm': _estimar_alvo(con, nome, acoes_brutas),
         'quando': (rec or {}).get('quando') or _agora(),
     }
+    if nota_pessoa:
+        prop['nota'] = nota_pessoa
     if indisponivel:
         prop['leitura_indisponivel'] = indisponivel
     novo_hist = [*hist, prop]
@@ -363,16 +398,21 @@ def propor(con: sqlite3.Connection, pedido_id: int, nivel: int | None = None, me
     return _montar_pedido(con, r_novo)
 
 
-def _recalcular_valores_avancos(con: sqlite3.Connection, plan: dict) -> None:
-    nv = jogo.niveis(plan, con)
-    nomes = list(nv)
-    for r in con.execute("SELECT * FROM avanco WHERE estado != 'conquistado'"):
-        f = jogo._feixe(r, [])
-        val, conta = jogo.valor(f, plan, nv, nomes)
-        con.execute(
-            'UPDATE avanco SET valor_lm = ?, conta_json = ? WHERE id = ?',
-            (val, json.dumps(conta, ensure_ascii=False), r['id']),
-        )
+def _acender_acoes(con: sqlite3.Connection, nome: str, prop: dict, plan: dict, quando: str) -> None:
+    """Centelhas de um pedido aceito: nascem `apagada` e o valor é calculado uma só vez, agora (nunca recalculado)."""
+    acoes_prop = [a for a in prop.get('acoes') or [] if isinstance(a, dict) and a.get('titulo')]
+    if not acoes_prop:
+        return
+    prog = jogo.luz(plan, con)['por_prisma']
+    nomes_skills = jogo.nomes_de_skills(plan)
+    for a in acoes_prop:
+        fid = acoes.aid('pedido', f"{nome}|{a.get('titulo', '')}")
+        if con.execute('SELECT 1 FROM avanco WHERE id = ?', (fid,)).fetchone():
+            continue  # a mesma centelha já existe: o estado e o valor dela não mudam
+        novo = {**a, 'id': fid, 'skill': nome, 'skill_plano': nome, 'origem': 'pedido',
+                'estado': 'apagada', 'criado_em': quando}
+        novo['valor_lm'], novo['conta'] = jogo.valor(novo, plan, prog, nomes_skills)
+        jogo._inserir_avanco(con, novo)
 
 
 def aceitar(con: sqlite3.Connection, pedido_id: int) -> dict:
@@ -410,57 +450,19 @@ def aceitar(con: sqlite3.Connection, pedido_id: int) -> dict:
                     "VALUES (?, ?, ?, ?, 'ativo', 'pedido', ?, ?)",
                     (nome, json.dumps(palavras, ensure_ascii=False), nv, mt, quando, quando),
                 )
-                con.execute(
-                    "INSERT INTO nivel_registro (prisma, de, para, quando, origem) VALUES (?, NULL, ?, ?, 'pedido')",
-                    (nome, nv, quando),
-                )
             else:
-                de_nv = int(existente['nivel'] or 0)
                 con.execute(
                     "UPDATE prisma SET palavras_json = ?, nivel = ?, meta = ?, estado = 'ativo', ultimo_nivel_em = ? WHERE nome = ?",
                     (json.dumps(palavras, ensure_ascii=False), nv, mt, quando, nome),
                 )
-                if de_nv != nv:
-                    con.execute(
-                        "INSERT INTO nivel_registro (prisma, de, para, quando, origem) VALUES (?, ?, ?, ?, 'pedido')",
-                        (nome, de_nv, nv, quando),
-                    )
-            nv_map = jogo.niveis(plan, con)
-            nomes_skills = list(nv_map)
-            for a in prop.get('acoes') or []:
-                fid = acoes.aid('pedido', f"{nome}|{a.get('titulo', '')}")
-                feixe_novo = {
-                    **a,
-                    'id': fid,
-                    'skill': nome,
-                    'skill_plano': nome,
-                    'origem': 'pedido',
-                    'estado': 'sugerido',
-                    'criado_em': quando,
-                }
-                feixe_novo['valor_lm'], feixe_novo['conta'] = jogo.valor(feixe_novo, plan, nv_map, nomes_skills)
-                jogo._inserir_avanco(con, feixe_novo)
+            _acender_acoes(con, nome, prop, plan, quando)
 
         elif tipo == 'mudar_meta':
             if existente is None:
                 raise ValueError(f'prisma desconhecido: {nome}')
             mt = int(prop.get('meta', existente['meta'] or 4))
             con.execute('UPDATE prisma SET meta = ? WHERE nome = ?', (mt, nome))
-            nv_map = jogo.niveis(plan, con)
-            nomes_skills = list(nv_map)
-            for a in prop.get('acoes') or []:
-                fid = acoes.aid('pedido', f"{nome}|{a.get('titulo', '')}")
-                feixe_novo = {
-                    **a,
-                    'id': fid,
-                    'skill': nome,
-                    'skill_plano': nome,
-                    'origem': 'pedido',
-                    'estado': 'sugerido',
-                    'criado_em': quando,
-                }
-                feixe_novo['valor_lm'], feixe_novo['conta'] = jogo.valor(feixe_novo, plan, nv_map, nomes_skills)
-                jogo._inserir_avanco(con, feixe_novo)
+            _acender_acoes(con, nome, prop, plan, quando)
 
         elif tipo == 'dividir':
             _aceitar_dividir(con, nome, existente, prop, plan, quando)
@@ -477,7 +479,6 @@ def aceitar(con: sqlite3.Connection, pedido_id: int) -> dict:
             mt = int(prop.get('meta', existente['meta'] or 4))
             con.execute("UPDATE prisma SET estado = 'ativo', meta = ? WHERE nome = ?", (mt, nome))
 
-        _recalcular_valores_avancos(con, plan)
         versao_num = trajetoria.acrescentar_versao(con, 'pedido', pid)
         con.execute("UPDATE pedido SET estado = 'aceito', decidido_em = ? WHERE id = ?", (quando, pid))
 
@@ -488,14 +489,14 @@ def aceitar(con: sqlite3.Connection, pedido_id: int) -> dict:
 
 
 def _aceitar_dividir(con: sqlite3.Connection, antigo: str, existente, prop: dict, plan: dict, quando: str) -> None:
-    """Dentro da transação de `aceitar`: cria as partes com nível e meta herdados, move os avanços e arquiva o antigo."""
+    """Dentro da transação de `aceitar`: cria as partes, move as centelhas (estado e valor ficam) e arquiva o antigo."""
     if existente is None:
         raise ValueError(f'prisma desconhecido: {antigo}')
     if existente['estado'] != 'ativo':
         raise ValueError(f'o prisma {antigo} não está mais ativo')
     partes_prop = [x for x in prop.get('partes') or [] if isinstance(x, dict) and x.get('nome')]
     nomes = _partes_validas(con, antigo, [x['nome'] for x in partes_prop])
-    nv, mt = int(existente['nivel'] or 0), int(existente['meta'] if existente['meta'] is not None else 4)
+    nv, mt = int(existente['nivel'] or 0), int(existente['meta'] if existente['meta'] is not None else 4)  # só dado de partida
     palavras = {x['nome']: list(x.get('palavras') or []) for x in partes_prop}
     escolhidos = {a['id']: a['para'] for a in prop.get('avancos') or [] if a.get('para') in nomes}
     destinos = _destinos(con, antigo, nomes, palavras, escolhidos)  # avanço novo depois da proposta: classificação
@@ -503,8 +504,6 @@ def _aceitar_dividir(con: sqlite3.Connection, antigo: str, existente, prop: dict
         con.execute("INSERT INTO prisma (nome, palavras_json, nivel, meta, estado, origem, ultimo_nivel_em, criado_em) "
                     "VALUES (?, ?, ?, ?, 'ativo', 'pedido', ?, ?)",
                     (n, json.dumps(palavras.get(n, []), ensure_ascii=False), nv, mt, quando, quando))
-        con.execute("INSERT INTO nivel_registro (prisma, de, para, quando, origem) VALUES (?, NULL, ?, ?, 'pedido')",
-                    (n, nv, quando))
     for a in destinos:
         conteudo = json.loads(con.execute('SELECT conteudo_json FROM avanco WHERE id = ?', (a['id'],)).fetchone()[0] or '{}')
         conteudo.update(skill=a['para'], prisma_fixo=a['para'], dividido_de=antigo)
