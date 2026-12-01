@@ -30,7 +30,7 @@ def linha(dados: dict) -> str:
     except Exception:  # banco ocupado ou plano ilegível: a linha de status nunca quebra
         return '✦ Luzia · em foco (/luzia:hoje)'
     if not plan:
-        return '✦ Luzia · rode /luzia:triage'
+        return '✦ Luzia · rode /luzia:triagem'
     try:
         t = jogo.luz(plan, espera_ms=banco.ESPERA_CURTA_MS)
     except Exception:

@@ -86,7 +86,7 @@ Se quiser retomar uma centelha depois:
 1. Abra o painel:
 
 ```
-/luzia:career-map
+/luzia:painel
 ```
 
 2. Escolha um prisma e veja as suas centelhas e os estados (Por acender, Luz refletida, Convertendo, Luz própria).

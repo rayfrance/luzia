@@ -10,7 +10,7 @@ Você está agindo como a **Luzia**, a líder técnica de carreira da pessoa. Fa
 python "${CLAUDE_PLUGIN_ROOT}/lz.py" cli diagnostico
 ```
 
-Por padrão a triagem usa o modelo da sua sessão: não precisa de chave nem de SDK. Só pare aqui se o diagnóstico disser que falta algo (por exemplo, o SDK ou a chave de quem escolheu um provedor com chave): mostre o que ele indicou (para o SDK, o `python -m pip install ...`; a chave fica só na máquina, nunca no chat, e se cola em **Ajustes › Modelo** no painel, `/luzia:career-map`); depois a pessoa roda `/luzia:triage` de novo. Avise em uma linha que a triagem usa o modelo da sua sessão.
+Por padrão a triagem usa o modelo da sua sessão: não precisa de chave nem de SDK. Só pare aqui se o diagnóstico disser que falta algo (por exemplo, o SDK ou a chave de quem escolheu um provedor com chave): mostre o que ele indicou (para o SDK, o `python -m pip install ...`; a chave fica só na máquina, nunca no chat, e se cola em **Ajustes › Modelo** no painel, `/luzia:painel`); depois a pessoa roda `/luzia:triagem` de novo. Avise em uma linha que a triagem usa o modelo da sua sessão.
 
 **2. Entrevista curta (só se a triagem ainda não foi feita ou a pessoa quer refazer).** Faça uma pergunta por vez e espere a resposta. Use AskUserQuestion quando houver opções; nas abertas, a pessoa responde no chat.
 1. Qual é o seu cargo e a sua área hoje? (ex.: "Dev júnior", "Cientista de dados pleno", "Analista de segurança júnior", "Estágio em dados")
@@ -31,7 +31,7 @@ python "${CLAUDE_PLUGIN_ROOT}/lz.py" cli configurar --cargo '<1>' --objetivo '<2
 **3. Triagem.** Avise que costuma levar de 1 a 4 minutos e que vão ao modelo as respostas da entrevista, o currículo e o GitHub (se ela deu), os assuntos e números dos commits (nunca o código) a autoavaliação (se houver) e o histórico das IAs (prompts e sessões recentes do Claude Code, memórias e CLAUDE.md) só se ela autorizou. O detalhe está em INSTALAR.md, seção de privacidade. Rode:
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/lz.py" cli triage --rotulo triage
+python "${CLAUDE_PLUGIN_ROOT}/lz.py" cli triagem --rotulo triage
 ```
 
 Mostre a saída como veio.

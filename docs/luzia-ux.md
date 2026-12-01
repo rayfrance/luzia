@@ -79,7 +79,7 @@ Qualquer ajuste na trajetória — **incluir prisma**, **mudar meta**, **arquiva
 - Análises desatualizadas são atualizadas em lote apenas quando o hash da base muda ou sob pedido explícito (`analises`). Sem modelo ou sem base suficiente, a interface exibe apenas os fatos medidos e diz `Sem análise`.
 
 ## Entrada no painel e privacidade
-- **Sem senha: a entrada vem do seu agente.** `/luzia:career-map` (ou o botão "Abrir painel", ou `LUZIA career-map` em qualquer agente) abre o painel já logado. Aberto direto no navegador sem sessão, o painel só mostra "Abra pelo seu agente" e não busca nenhum dado.
+- **Sem senha: a entrada vem do seu agente.** `/luzia:painel` (ou o botão "Abrir painel", ou `LUZIA painel` em qualquer agente) abre o painel já logado. Aberto direto no navegador sem sessão, o painel só mostra "Abra pelo seu agente" e não busca nenhum dado.
 - **Você permanece logada.** A sessão dura 30 dias sem uso e renova a cada uso; reiniciar o computador ou o painel não derruba. O que o painel faz sozinho (atualizar a tela, análises automáticas) não conta como uso.
 - **Sair.** O botão **Sair** encerra a sessão daquele navegador; `/luzia:acesso` no chat mostra as sessões abertas e encerra todas, depois do seu sim.
 - **Dados visíveis.** Para você, logada, nada é mascarado na tela: empresa, módulos, clientes, colegas e números de ticket/PR aparecem como são. Arquivos versionados nunca recebem esses dados.

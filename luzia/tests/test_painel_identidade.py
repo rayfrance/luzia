@@ -116,19 +116,19 @@ def test_impostor_na_porta_nao_recebe_link(impostor, privado, navegador, monkeyp
     (privado / 'painel.json').write_text(json.dumps({'segredo': 'cd' * 32, 'pid': 1}), encoding='utf-8')
     monkeypatch.setattr(cli, 'start_panel', lambda: pytest.fail('não devia ligar outro painel'))
     assert cli.identidade_do_painel()[0] == 'estranho'
-    saida = _cli(monkeypatch, 'career-map')
+    saida = _cli(monkeypatch, 'painel')
     assert navegador == [] and _links() == 0 and '#entrar=' not in saida
     assert 'não gerei o link' in saida and 'LUZIA_BOTOES=' in saida
 
 
 def test_impostor_sem_arquivo_de_identidade_tambem_nao_recebe(impostor, privado, navegador, monkeypatch):
     monkeypatch.setattr(cli, 'start_panel', lambda: pytest.fail('não devia ligar outro painel'))
-    saida = _cli(monkeypatch, 'career-map')
+    saida = _cli(monkeypatch, 'painel')
     assert navegador == [] and _links() == 0 and '#entrar=' not in saida
 
 
 def test_painel_verdadeiro_recebe_o_link_em_127(painel_real, navegador, monkeypatch):
-    saida = _cli(monkeypatch, 'career-map')
+    saida = _cli(monkeypatch, 'painel')
     assert len(navegador) == 1 and navegador[0].startswith(cli.PAINEL + '/#entrar=') and '?' not in navegador[0]
     assert navegador[0].split('#entrar=')[1] not in saida
 
@@ -147,7 +147,7 @@ def test_sem_painel_liga_e_confere_antes_do_link(servidor, privado, navegador, m
         monkeypatch.setattr(cli, 'PAINEL', f'http://127.0.0.1:{servidor.port}')
 
     monkeypatch.setattr(cli, 'start_panel', ligar)
-    _cli(monkeypatch, 'career-map')
+    _cli(monkeypatch, 'painel')
     assert ligados == [1] and len(navegador) == 1
 
 
@@ -162,7 +162,7 @@ def test_painel_de_versao_antiga_e_reiniciado(painel_real, navegador, monkeypatc
 
     monkeypatch.setattr(cli, '_encerrar_painel', encerrar)
     monkeypatch.setattr(cli, 'start_panel', lambda: ligados.append(1))
-    _cli(monkeypatch, 'career-map')
+    _cli(monkeypatch, 'painel')
     assert encerrados == [os.getpid()] and ligados == [1] and len(navegador) == 1
 
 
@@ -217,7 +217,7 @@ def test_maquina_sem_tela_recebe_o_link_no_chat_mesmo_se_o_navegador_diz_que_abr
     import webbrowser
     monkeypatch.setattr(webbrowser, 'open', lambda *a, **k: True)
     monkeypatch.setattr(cli, '_sem_tela', lambda: True)
-    saida = _cli(monkeypatch, 'career-map')
+    saida = _cli(monkeypatch, 'painel')
     assert saida.count('#entrar=') == 1 and '2 minutos' in saida
 
 

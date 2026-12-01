@@ -7,7 +7,7 @@ Proteção contra outros sites abertos no navegador: só atende `Host` 127.0.0.1
 (barra DNS rebinding) e só aceita POST com `Content-Type: application/json` vindo da própria página
 (um site de fora não consegue mandar esse POST sem permissão de CORS, que este servidor nunca dá).
 
-Entrada herdada do agente (`acesso.py`): `career-map` abre o painel com um link de uso único no fragmento
+Entrada herdada do agente (`acesso.py`): `painel` abre o painel com um link de uso único no fragmento
 (`#entrar=<token>`), que a página troca por uma sessão de 30 dias em `/api/acesso/link`. Os arquivos do painel e as
 rotas `ABERTAS_GET`/`ABERTAS_POST` (ping e acesso) não pedem sessão; qualquer outro caminho `/api...`, GET ou POST,
 listado ou não, devolve 401 JSON sem um cookie `luzia_sessao` válido.
@@ -411,7 +411,7 @@ class Handler(BaseHTTPRequestHandler):
         motivo = getattr(self, '_acesso_indisponivel', False)
         if motivo:
             return self._indisponivel(motivo if isinstance(motivo, str) else '')
-        self._json({'erro': 'abra o painel pelo seu agente (/luzia:career-map)', 'login': True}, 401)
+        self._json({'erro': 'abra o painel pelo seu agente (/luzia:painel)', 'login': True}, 401)
 
     @staticmethod
     def _protegida(path: str, abertas: tuple[str, ...]) -> bool:
@@ -435,7 +435,7 @@ class Handler(BaseHTTPRequestHandler):
                                   429, [('Retry-After', str(r.limitado_s))])
             if not r.token:
                 return self._json({'erro': 'este link já foi usado ou venceu: abra o painel pelo seu agente '
-                                           '(/luzia:career-map)'}, 401)
+                                           '(/luzia:painel)'}, 401)
             try:  # a sessão que este navegador trazia é trocada pela nova
                 PORTARIA.fechar(self._token())
             except acesso.AcessoIndisponivel:

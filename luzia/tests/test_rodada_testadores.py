@@ -169,7 +169,7 @@ def test_sigla_e_nome_curto_acham_o_prisma():
 
 def test_diagnostico_com_triagem_feita_nao_oferece_triagem(privado, monkeypatch):
     s = rodar(monkeypatch, 'diagnostico')
-    assert 'existe' in s and all(b['rodar'] != 'triage' for b in botoes_de(s))
+    assert 'existe' in s and all(b['rodar'] != 'triagem' for b in botoes_de(s))
 
 
 def test_pedido_aceita_sigla_e_erros_mostram_as_opcoes(privado, monkeypatch):

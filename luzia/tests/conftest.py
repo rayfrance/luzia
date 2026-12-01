@@ -165,7 +165,7 @@ class ClientePainel:
         return resp.status, data, cabecalhos
 
     def entrar(self) -> None:
-        """Entra como o agente faz: `career-map` grava um link de uso único e o painel o troca por uma sessão."""
+        """Entra como o agente faz: `painel` grava um link de uso único e o painel o troca por uma sessão."""
         from luzia import acesso
         c, r, _ = self.pedir('POST', '/api/acesso/link', {'token': acesso.emitir_link()})
         assert c == 200, r
