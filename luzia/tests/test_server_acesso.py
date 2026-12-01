@@ -226,7 +226,7 @@ def test_painel_entra_pelo_fragmento_e_nao_guarda_sessao_no_navegador():
         assert proibido not in js, proibido
     assert '<body class="fora">' in html  # trilho e telas escondidos até entrar
     assert '#entrar=' in js and 'history.replaceState' in js and "'/api/acesso/link'" in js
-    assert 'Abra pelo seu agente' in js and '/luzia:career-map' in js
+    assert 'Abra pelo seu agente' in js and '/luzia:painel' in js
     linhas = [ln for ln in js.splitlines() if ln and not ln.startswith((' ', '}', '//', ')'))]
     chamadas_no_topo = [ln for ln in linhas if re.match(r'^[a-zA-Z_$][\w$]*\(.*\);$', ln)
                         and 'addEventListener' not in ln]
@@ -267,7 +267,7 @@ def test_career_map_abre_o_navegador_com_link_no_fragmento_e_nao_imprime_o_token
     abertos = []
     _painel_de_teste(servidor, monkeypatch)
     monkeypatch.setattr(webbrowser, 'open', lambda url, *a, **k: abertos.append(url) or True)
-    saida = _cli(monkeypatch, 'career-map')
+    saida = _cli(monkeypatch, 'painel')
     assert len(abertos) == 1
     url = abertos[0]
     assert url.startswith(cli.PAINEL + '/#entrar=') and '?' not in url
@@ -281,7 +281,7 @@ def test_career_map_sem_navegador_imprime_o_link_uma_vez_com_aviso(servidor, mon
     import webbrowser
     _painel_de_teste(servidor, monkeypatch)
     monkeypatch.setattr(webbrowser, 'open', lambda *a, **k: False)
-    saida = _cli(monkeypatch, 'career-map')
+    saida = _cli(monkeypatch, 'painel')
     links = re.findall(r'http://127\.0\.0\.1:\d+/#entrar=[\w-]+', saida)
     assert len(links) == 1 and saida.count(links[0].split('#entrar=')[1]) == 1
     assert '2 minutos' in saida and 'uma vez' in saida
@@ -310,7 +310,7 @@ def test_senha_saiu_do_chat_e_acesso_tem_comando():
     assert not (comandos / 'senha.md').exists()
     texto = (comandos / 'acesso.md').read_text(encoding='utf-8')
     assert re.search(r'^description: ".*"$', texto, re.MULTILINE) and '/lz.py" cli acesso' in texto
-    assert 'já entra' in (comandos / 'career-map.md').read_text(encoding='utf-8')
+    assert 'já entra' in (comandos / 'painel.md').read_text(encoding='utf-8')
     fonte = (Path(server.HERE) / 'acesso.py').read_text(encoding='utf-8')
     assert 'pbkdf2' not in fonte.lower() and 'senha' not in fonte.lower()
 

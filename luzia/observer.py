@@ -204,7 +204,8 @@ def sessao_do_foco(cwd: str, sessao: str = '') -> str:
 def _git(cwd: str, *args: str):
     import subprocess  # import tardio: só o comando `foco` chama o git; o hook não paga por isso
 
-    return subprocess.run(['git', '-C', cwd, *args], capture_output=True, timeout=20, encoding='utf-8', errors='replace')
+    return subprocess.run(['git', '-C', cwd, *args], capture_output=True, timeout=20, encoding='utf-8', errors='replace',
+                          **arquivos.sem_janela())
 
 
 def adicionado_nos_arquivos(caminhos: list[str], cwd: str) -> str:

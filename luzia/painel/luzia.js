@@ -119,7 +119,7 @@ async function api(caminho, dados, auto = false) {
     }
     return r.ok ? j : { ...j, erro: j.erro || `erro ${r.status}` };
   } catch {
-    return { erro: 'Luzia desligada. Rode /luzia:career-map no chat.', offline: true };
+    return { erro: 'Luzia desligada. Rode /luzia:painel no chat.', offline: true };
   }
 }
 
@@ -569,7 +569,7 @@ function semEntregas() {
   const janela = d.janela_desde ? `desde ${esc(dataCurta(d.janela_desde))} · ${plural(d.commits_seus ?? 0, 'commit seu', 'commits seus')}` : 'ainda não lida';
   return `<div class="vazio-bloco" style="text-align:left;align-items:flex-start">
     <b>Nenhuma entrega encontrada</b>
-    <ul class="lista-simples"><li>Repositório: ${d.repo_configurado ? 'configurado' : 'não configurado (rode /luzia:triage)'}</li><li>E-mails do git: ${ids}</li><li>Janela: ${janela}</li></ul>
+    <ul class="lista-simples"><li>Repositório: ${d.repo_configurado ? 'configurado' : 'não configurado (rode /luzia:triagem)'}</li><li>E-mails do git: ${ids}</li><li>Janela: ${janela}</li></ul>
     <div class="acoes-bt"><button class="btn sec mini" data-ampliar-entregas="180">${ic('relogio', 'p')}Buscar 180 dias</button></div>
     <details class="recolhido"><summary>Adicionar e-mail do git</summary>
       <div class="pedido-ajuste"><label class="campos" style="display:block">Nome ou e-mail do git <input type="text" id="ent-identidade" maxlength="120" autocomplete="off"></label>
@@ -995,7 +995,7 @@ function telaBoasVindas() {
     <h1>Vamos montar a sua trajetória</h1>
     <ol class="guia">
       <li>Escolha o provedor e cole a sua chave aqui embaixo: Anthropic, OpenAI, Gemini ou outro. Gemini, NVIDIA, Groq e OpenRouter têm opção gratuita. A chave fica só nesta máquina.</li>
-      <li>No chat do seu agente, rode <b>/luzia:triage</b>. Eu leio o currículo, o git e o histórico que você autorizar.</li>
+      <li>No chat do seu agente, rode <b>/luzia:triagem</b>. Eu leio o currículo, o git e o histórico que você autorizar.</li>
       <li>Volte aqui: as centelhas da sua meta aparecem em Hoje.</li>
     </ol>
   </div>
@@ -1359,11 +1359,11 @@ document.addEventListener('toggle', (ev) => {
 }, true);
 
 // ------------------------------------------------------------------ acesso (entrada herdada do agente)
-// O painel abre pelo agente (`career-map`) com um link de uso único no fragmento (#entrar=...), que nunca vai ao
+// O painel abre pelo agente (`painel`) com um link de uso único no fragmento (#entrar=...), que nunca vai ao
 // servidor nem ao Referer: a página o tira da barra e do histórico e o troca por uma sessão de 30 dias (cookie
 // HttpOnly que o JS não vê). Nenhum dado é buscado antes de haver sessão; qualquer 401 traz de volta a tela de entrada
 // e para o polling. Nada fica guardado no navegador.
-const COMANDO_PAINEL = '/luzia:career-map';
+const COMANDO_PAINEL = '/luzia:painel';
 let polling = null;
 let acessoAberto = false;
 

@@ -1,6 +1,6 @@
 """Entrada no painel herdada do agente: link de uso único e sessões de 30 dias (biblioteca padrão).
 
-- Quem abre o painel pelo chat (`career-map`, em qualquer harness) já roda como a pessoa no sistema: a CLI grava um link
+- Quem abre o painel pelo chat (`painel`, em qualquer harness) já roda como a pessoa no sistema: a CLI grava um link
   de uso único (`secrets.token_urlsafe(32)`) que vale 2 minutos e abre `http://127.0.0.1:8501/#entrar=<token>`. O token
   vai no fragmento (o navegador não o manda ao servidor nem no Referer); o painel o tira da barra e o troca por uma
   sessão em `POST /api/acesso/link`. O link é gasto na primeira tentativa, mesmo vencido. Vários podem estar pendentes.

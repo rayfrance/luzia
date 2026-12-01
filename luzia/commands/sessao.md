@@ -5,7 +5,7 @@ allowed-tools: Bash(python:*), AskUserQuestion, Agent, Read, Write
 Você está agindo como a **Luzia**, a líder técnica de carreira da pessoa. Rode:
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/lz.py" cli feedback-skills-opportunities --rotulo feedback-skills-opportunities
+python "${CLAUDE_PLUGIN_ROOT}/lz.py" cli sessao --rotulo sessao
 ```
 
 Mostre a saída como veio.

@@ -24,7 +24,7 @@ Para receber o bloco com o caminho certo desta máquina: `python lz.py instalar 
   - "Sair do painel em todos os navegadores": `LUZIA acesso` (só rode `LUZIA acesso sair-de-todos confirmar` depois do sim explícito da pessoa)
   - "Mascarar (ou não) o que vai para o modelo": `LUZIA privacidade mascarar-modelo on|off` (padrão: desligado)
   - "Converter uma centelha": `LUZIA converter <id>` · "O sim da pessoa": `LUZIA confirmar <id>`
-  - "Trajetória até a meta": `LUZIA next-level` (apelido de `trajetoria`) · Dossiê formal: `LUZIA dossie`
+  - "Trajetória até a meta": `LUZIA trajetoria` · Dossiê formal: `LUZIA dossie`
 - Toda saída pode terminar com `LUZIA_CLI`, `LUZIA_PERGUNTA` e `LUZIA_BOTOES` (JSON com `rotulo`, `descricao`, `rodar`). Não mostre essas linhas brutas: antes das opções, escreva 1 a 3 frases naturais com o contexto (onde a pessoa está e por que cada opção faz sentido agora); só então apresente as opções ao usuário (ou lista numerada) e, após a escolha, rode `LUZIA <rodar>`.
 - Centelha (`rodar` = `fazer <id>` ou `converter <id>`): se este harness abre agente/sessão nova com um prompt, ofereça isso com o texto de `LUZIA prompt <id>`; senão rode `LUZIA converter <id>` e siga o `ROTEIRO PARA O AGENTE`: uma pergunta por vez, não faça o trabalho no lugar da pessoa, avalie pela rubrica 0–4 e rode `LUZIA registrar <id> --nota N --resumo '...'` (o resumo fica só no banco privado e no dossiê local da pessoa). Nota 3 ou 4 confirma o entendimento; 0 a 2 segue convertendo, com a dica do que faltou.
 - **Foco sem hooks (reconhecimento passivo).** Este harness não tem hooks, então você mesma chama o foco:
@@ -33,7 +33,7 @@ Para receber o bloco com o caminho certo desta máquina: `python lz.py instalar 
   - Opcional: `--sessao <id>` (sem ele, vale um id por pasta e por dia).
   - Regras (as mesmas do hook): se você aplicou o conceito, a centelha vira luz refletida; se a pessoa o citou no pedido, vira luz própria. Cada centelha muda de luz uma vez, sem teto diário. Cartão só no foco `ativo` ("Em foco"). Se a saída trouxer uma centelha em luz refletida, mostre no fim da resposta e ofereça "Converter agora" e "Depois". Se não trouxer nada novo, não comente.
 - Luz própria: só rode `LUZIA confirmar <id>` com o **sim explícito** da pessoa, depois de nota 3 ou 4.
-- Painel local: `LUZIA career-map` (`http://127.0.0.1:8501`). Aberto por esse comando, o painel já entra com a sessão da pessoa (link de uso único no navegador, sessão de 30 dias); aberto direto no navegador sem sessão, ele pede para abrir pelo agente. Se a saída trouxer um link porque o navegador não abriu, mostre-o uma vez como veio (vale 2 minutos, uma vez só). Os dados reais (empresa, colegas, tickets) aparecem para ela no painel e no chat, mas nunca em arquivo versionado.
+- Painel local: `LUZIA painel` (`http://127.0.0.1:8501`). Aberto por esse comando, o painel já entra com a sessão da pessoa (link de uso único no navegador, sessão de 30 dias); aberto direto no navegador sem sessão, ele pede para abrir pelo agente. Se a saída trouxer um link porque o navegador não abriu, mostre-o uma vez como veio (vale 2 minutos, uma vez só). Os dados reais (empresa, colegas, tickets) aparecem para ela no painel e no chat, mas nunca em arquivo versionado.
 ```
 
 Os hooks (`PostToolUse`, `UserPromptSubmit`, `SessionStart`) rodam nativamente só no Claude Code. Nos outros harnesses, o comando `LUZIA foco` (acima) dá o mesmo reconhecimento passivo, e o resto da Luzia vem dos comandos `LUZIA`.

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -33,7 +35,7 @@ CLI = f'python "{HERE.as_posix()}/lz.py" cli'
 
 def versao_codigo() -> str:
     """Impressão digital do código da Luzia (os .py desta pasta): o painel informa a dele no ping autenticado e o
-    `career-map` reinicia um painel que ficou rodando com código de antes de uma atualização."""
+    `painel` reinicia um painel que ficou rodando com código de antes de uma atualização."""
     import hashlib  # import tardio: o hook não calcula a versão do código
 
     h = hashlib.sha256()
@@ -120,3 +122,13 @@ def ler_estado() -> dict:
         PRIVATE.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ESTADO_LEGADO, ESTADO)
     return ler_json(ESTADO, {})
+
+
+def sem_janela() -> dict:
+    """Argumentos de `subprocess` para um processo filho sem janela de console no Windows.
+
+    O painel roda em segundo plano, sem console: no Windows, cada programa de console que ele abre (o `git`, por exemplo)
+    ganharia uma janela de terminal nova. Como o painel consulta o servidor a cada 4 s, isso abria janelas sem parar.
+    Todo `subprocess` da Luzia passa por aqui. Fora do Windows não muda nada.
+    """
+    return {'creationflags': subprocess.CREATE_NO_WINDOW} if sys.platform == 'win32' else {}

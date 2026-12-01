@@ -24,6 +24,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .arquivos import sem_janela
 from .privacy import sem_segredos
 
 EXT_AREA = {
@@ -348,7 +349,7 @@ def repo_authors(repo: Path, excluir: list[str] | tuple[str, ...] = ()) -> list[
     tokens = {t.casefold() for i in minhas for t in [i, *i.split()]}
     out = subprocess.run(
         ['git', '-C', str(repo), 'log', '--all', '--format=%an'],
-        capture_output=True, text=True, encoding='utf-8', errors='replace', check=True,
+        capture_output=True, text=True, encoding='utf-8', errors='replace', check=True, **sem_janela(),
     ).stdout
     names = set()
     for name in out.splitlines():
@@ -364,7 +365,7 @@ def my_commits(repo: Path, author: str, limit: int = 40) -> list[CommitMeta]:
     out = subprocess.run(
         ['git', '-C', str(repo), 'log', '--all', '--no-merges', f'--author={author}',
          f'-{limit}', '--date=short', '--numstat', '--format=@@%ad|%s'],
-        capture_output=True, text=True, encoding='utf-8', errors='replace', check=True,
+        capture_output=True, text=True, encoding='utf-8', errors='replace', check=True, **sem_janela(),
     ).stdout
     commits: list[CommitMeta] = []
     cur: CommitMeta | None = None

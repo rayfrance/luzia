@@ -10,8 +10,8 @@ A pessoa tem perfil técnico (dev, dados, segurança, infraestrutura...) e **sem
 **Comece por `/luzia:hoje`**: onde a pessoa está e o próximo passo em botões. Outros comandos:
 - `/luzia:trajetoria` (luz própria por prisma e pedidos de mudança), `/luzia:centelhas` (para converter, próprias, por acender, todas; `/luzia:avancos` é apelido), `/luzia:fila` (enviados do painel)
 - `/luzia:fazer <id>` ou `/luzia:converter <id>` (começa a converter, em sessão nova ou aqui), `/luzia:confirmar <id>` (o sim da pessoa: vira luz própria)
-- `/luzia:acender <prisma>` (3 centelhas novas), `/luzia:entregas` (entregas do git e propriedade P1–P4), `/luzia:acender-entrega <id>`, `/luzia:identidade`, `/luzia:leituras` (análises), `/luzia:feedback-skills-opportunities`
-- `/luzia:dossie`, `/luzia:triage`, `/luzia:career-map` (painel; pelo chat já entra logado), `/luzia:acesso` (sessões do painel e sair de todas)
+- `/luzia:acender <prisma>` (3 centelhas novas), `/luzia:entregas` (entregas do git e propriedade P1–P4), `/luzia:acender-entrega <id>`, `/luzia:identidade`, `/luzia:leituras` (análises), `/luzia:sessao`
+- `/luzia:dossie`, `/luzia:triagem`, `/luzia:painel` (painel; pelo chat já entra logado), `/luzia:acesso` (sessões do painel e sair de todas)
 
 **Linguagem natural → comando.** Rode sempre `python "${CLAUDE_PLUGIN_ROOT}/lz.py" cli <comando>` (abaixo, `LUZIA`):
 
@@ -34,7 +34,7 @@ A pessoa tem perfil técnico (dev, dados, segurança, infraestrutura...) e **sem
 | "Luzia, foco / em silêncio / fora de foco" | `LUZIA modo ativo\|passivo\|sob_demanda` |
 | "troca o modelo para ..." | `LUZIA modelo usar <provedor> <modelo>` (a chave **nunca** pelo chat: só no painel ou no `.env`) · `LUZIA modelo testar` |
 | "uso o Codex / Antigravity / Cursor" | `LUZIA agente <claude-code\|codex\|cursor\|antigravity\|outro>` |
-| "abre o painel" | `LUZIA career-map` (já entra com a sessão dela; se o navegador não abrir, mostre o link uma vez, como veio) |
+| "abre o painel" | `LUZIA painel` (já entra com a sessão dela; se o navegador não abrir, mostre o link uma vez, como veio) |
 | "sai do painel em todo lugar" | `LUZIA acesso sair-de-todos`; só rode `acesso sair-de-todos confirmar` depois do **sim explícito** |
 | "mascara o que vai pro modelo", "pode mandar real" | `LUZIA privacidade mascarar-modelo on\|off` (padrão: desligado) |
 
