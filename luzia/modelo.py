@@ -25,6 +25,9 @@ CFG = arquivos.PRIVATE / 'modelo.json'
 ENVS = [arquivos.PRIVATE / '.env', ROOT / '.env']  # a chave mora na pasta de dados; a primeira que existir vence
 
 PROVEDORES = {
+    # Padrão desde 0.5.0: o modelo é o da sessão do agente (agente.py); não precisa de chave nem de SDK.
+    'agente': {'nome': 'Seu agente (Claude Code)', 'chave': '', 'sdk': '', 'pip': '', 'sugestoes': ['sessao'],
+               'base_url': False},
     'gemini': {'nome': 'Google Gemini', 'chave': 'GEMINI_API_KEY', 'sdk': 'google.genai', 'pip': 'google-genai',
                'sugestoes': ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-4-argon', 'gemini-4-carbon'], 'base_url': False,
                'gratuito': True, 'site': 'https://aistudio.google.com/apikey'},
@@ -42,7 +45,7 @@ PROVEDORES = {
     'openai': {'nome': 'OpenAI ou outro compatível', 'chave': 'OPENAI_API_KEY', 'sdk': 'openai', 'pip': 'openai',
                'sugestoes': [], 'base_url': True},
 }
-PADRAO = {'provedor': 'gemini', 'modelo': 'gemini-3.5-flash-lite', 'base_url': ''}
+PADRAO = {'provedor': 'agente', 'modelo': 'sessao', 'base_url': ''}  # instalações novas; modelo.json existente fica
 # Modelos Claude que aceitam o fallback do servidor em caso de recusa (referência oficial da API).
 CLAUDE_COM_FALLBACK = {'claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5'}
 NOME_OK = re.compile(r'^[A-Za-z0-9._:/@-]{1,100}$')
@@ -50,7 +53,7 @@ NOME_OK = re.compile(r'^[A-Za-z0-9._:/@-]{1,100}$')
 
 def carregar_env() -> None:
     """Coloca no ambiente as chaves do .env que ainda não estão definidas."""
-    nomes = {p['chave'] for p in PROVEDORES.values()}
+    nomes = {p['chave'] for p in PROVEDORES.values() if p['chave']}
     for env in ENVS:
         if not env.exists():
             continue
@@ -97,28 +100,44 @@ def salvar(provedor: str, modelo: str, base_url: str = '', chave: str = '') -> d
     return status()
 
 
+def usa_agente() -> bool:
+    """O modelo é o do agente da sessão (sem chave nem chamada de API)."""
+    return config()['provedor'] == 'agente'
+
+
+def _sdk_ok(sdk: str) -> bool:
+    if not sdk:
+        return True  # o agente não usa SDK
+    return importlib.util.find_spec(sdk.split('.')[0]) is not None and (
+        sdk != 'google.genai' or importlib.util.find_spec('google.genai') is not None)
+
+
 def status() -> dict:
     """O que o painel pode mostrar: nunca a chave, só se ela existe."""
     carregar_env()
     cfg = config()
     prov = PROVEDORES[cfg['provedor']]
-    chave = os.environ.get(prov['chave'], '')
+    chave = os.environ.get(prov['chave'], '') if prov['chave'] else ''
     return {
         **cfg,
         'nome_provedor': prov['nome'],
-        'chave_configurada': bool(chave),
-        'sdk_instalado': importlib.util.find_spec(prov['sdk'].split('.')[0]) is not None and
-                         (prov['sdk'] != 'google.genai' or importlib.util.find_spec('google.genai') is not None),
+        'agente': cfg['provedor'] == 'agente',
+        'chave_configurada': bool(chave) or cfg['provedor'] == 'agente',
+        'sdk_instalado': _sdk_ok(prov['sdk']),
         'pip': prov['pip'],
         'provedores': {k: {'nome': v['nome'], 'sugestoes': v['sugestoes'], 'base_url': v['base_url'],
                            'gratuito': bool(v.get('gratuito')), 'site': v.get('site', ''),
-                           'chave_configurada': bool(os.environ.get(v['chave']))} for k, v in PROVEDORES.items()},
+                           'agente': k == 'agente',
+                           'chave_configurada': k == 'agente' or bool(v['chave'] and os.environ.get(v['chave']))}
+                       for k, v in PROVEDORES.items()},
     }
 
 
 def pronto() -> bool:
-    """Há um modelo utilizável (SDK instalado e chave, exceto no compatível com OpenAI, que pode ser local)."""
+    """Há um modelo utilizável: o agente da sessão, ou SDK instalado e chave (o compatível com OpenAI pode ser local)."""
     s = status()
+    if s['agente']:
+        return True
     return bool(s['sdk_instalado'] and (s['chave_configurada'] or s['provedor'] == 'openai'))
 
 
@@ -138,6 +157,8 @@ def chamar(prompt: str, system: str, rapido: bool = False) -> dict:
     para saber se a chave e o modelo respondem, não para insistir num pico do Google."""
     carregar_env()
     cfg = config()
+    if cfg['provedor'] == 'agente':  # quem chama o modelo do agente é pipeline.run_plan, por agente.obter
+        raise RuntimeError('no modo agente, o modelo é o da sua sessão do Claude Code: não há chamada de API para testar')
     prov = PROVEDORES[cfg['provedor']]
     chave = os.environ.get(prov['chave'], '')
     if not chave and cfg['provedor'] != 'openai':

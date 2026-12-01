@@ -19,6 +19,8 @@ claude plugin install luzia@luzia --scope user
 ```
 Sem o sistema de plugins: `python -m luzia.instalar` (com `--hooks` e `--statusline` opcionais). Outros agentes (experimental, ainda não testado; o suporte completo está nos planos): `python -m luzia.instalar --regras`.
 
+Modelo: por padrão a Luzia usa o modelo do agente da sessão (provedor `agente`), sem chave nem SDK; a chave de API é opcional (Ajustes › Modelo). Detalhes em [docs/specs/2026-12-01-modelo-do-agente.md](docs/specs/2026-12-01-modelo-do-agente.md).
+
 Regras do jogo: [docs/luzia-ux.md](docs/luzia-ux.md). Mapa do código: [luzia/CONTEXT.md](luzia/CONTEXT.md).
 
 ## Para testadores

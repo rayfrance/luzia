@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 if 'luzia' not in sys.modules:  # checkout de desenvolvimento; pelo lz.py o pacote já foi carregado
     sys.path.insert(0, str(HERE.parent))
 
-from luzia import acoes, arquivos, banco, jogo, porteiro, prismas, trajetoria  # noqa: E402
+from luzia import acoes, agente, arquivos, banco, jogo, porteiro, prismas, trajetoria  # noqa: E402
 
 PRIVATE = arquivos.PRIVATE
 CFG = PRIVATE / 'observer.json'
@@ -408,6 +408,16 @@ def ao_enviar_prompt(event: dict, cfg: dict) -> None:
             f"`{CLI} prompt {item['id']} --onde 'sessão nova'` e abra uma sessão/agente novo com esse texto pela ferramenta do seu "
             f'harness (se não houver, faça aqui). Fazer aqui: rode `{CLI} fazer {item["id"]} --onde aqui` e siga o roteiro.'
         )
+    try:  # pedidos do painel que precisam do modelo do agente: anuncia cada um uma vez
+        for ped in agente.pendentes():
+            if ped.get('origem') == 'painel' and not ped.get('anunciado_em'):
+                partes.append(
+                    f'[Luzia · pedido ao modelo] A pessoa pediu pelo painel algo que precisa do seu modelo (pedido {ped["id"]}, '
+                    f'{ped.get("rotulo", "")}). Responda primeiro ao que ela disse; no fim, rode `{CLI} pendentes` e siga o bloco '
+                    'LUZIA_AGENTE.')
+                agente.marcar_anunciado(ped['id'])
+    except Exception as e:
+        arquivos.registrar_erro('observer pedido ao modelo', e)
     if partes:
         saida('UserPromptSubmit', '\n'.join(partes))
 

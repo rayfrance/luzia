@@ -589,9 +589,15 @@ function telaEntregas() {
 // ------------------------------------------------------------------ Ajustes
 let provEscolhido = null;
 async function salvarModelo() {
+  const prov = provEscolhido || E.modelo.provedor;
+  if (E.modelo.provedores[prov]?.agente) {
+    const ra = await api('/api/modelo', { provedor: prov, modelo: 'sessao', base_url: '', chave: '' });
+    if (!ra.erro) provEscolhido = null;
+    return ra;
+  }
   const sel = $('#m-select').value;
   const r = await api('/api/modelo', {
-    provedor: provEscolhido || E.modelo.provedor,
+    provedor: prov,
     modelo: sel === '__outro' ? $('#m-outro').value : sel,
     base_url: $('#m-base')?.value || '',
     chave: $('#m-chave').value,
@@ -607,9 +613,16 @@ function secaoModelo() {
   const atual = prov === m.provedor;
   const valor = atual ? m.modelo : (info.sugestoes[0] || '');
   const conhecido = info.sugestoes.includes(valor);
+  const seletor = `<label>Provedor<select id="m-prov">${Object.entries(m.provedores).map(([k, v]) => `<option value="${k}" ${prov === k ? 'selected' : ''}>${esc(v.nome)}${v.gratuito ? ' · tem opção gratuita' : ''} · ${v.agente ? 'sem chave' : (v.chave_configurada ? 'com chave' : 'sem chave')}</option>`).join('')}</select></label>`;
+  if (info.agente) {
+    return `<section><div class="titulo-sec"><h2>Modelo</h2><span>Em uso: ${esc(m.modelo)}</span></div>
+    <div class="bloco"><div class="campos">${seletor}</div>
+    <div class="acoes-bt" style="margin-top:16px"><button class="btn neutro" id="m-salvar">Salvar</button></div>
+    <p class="dica" style="margin-top:14px">Usa o modelo da sua sessão do Claude Code: não precisa de chave. Ações do painel que precisam do modelo vão para o seu agente e ele faz na próxima mensagem.</p></div></section>`;
+  }
   return `<section><div class="titulo-sec"><h2>Modelo</h2><span>Em uso: ${esc(m.modelo)}</span></div>
     <div class="bloco"><div class="campos">
-      <label>Provedor<select id="m-prov">${Object.entries(m.provedores).map(([k, v]) => `<option value="${k}" ${prov === k ? 'selected' : ''}>${esc(v.nome)}${v.gratuito ? ' · tem opção gratuita' : ''} · ${v.chave_configurada ? 'com chave' : 'sem chave'}</option>`).join('')}</select></label>
+      ${seletor}
       <label>Modelo<select id="m-select">${info.sugestoes.map((s) => `<option value="${esc(s)}" ${s === valor ? 'selected' : ''}>${esc(s)}</option>`).join('')}<option value="__outro" ${conhecido ? '' : 'selected'}>Outro…</option></select></label>
       <label ${conhecido ? 'hidden' : ''} id="m-outro-l">Nome exato<input id="m-outro" value="${conhecido ? '' : esc(valor)}" placeholder="nome exato do modelo"></label>
       ${info.base_url ? `<label>URL da API<input id="m-base" value="${esc(atual ? m.base_url : '')}" placeholder="ex.: http://localhost:11434/v1"></label>` : ''}
@@ -964,7 +977,7 @@ function fecharConquista() {
 // ------------------------------------------------------------------ carregar, render e navegação
 let leiturasAutoPedidas = false;
 function leiturasAutomaticas() {
-  if (leiturasAutoPedidas || !E || !E.modelo_pronto || !(E.leituras_vencidas > 0)) return;
+  if (leiturasAutoPedidas || !E || E.modelo?.agente || !E.modelo_pronto || !(E.leituras_vencidas > 0)) return;
   leiturasAutoPedidas = true;
   api('/api/leituras', { auto: true }, true).then(async (r) => {
     if (r.erro || !r.geradas) return;
@@ -1177,6 +1190,7 @@ async function aoClicar(t, ev) {
     t.disabled = true;
     toast('Acendendo…', 'neutro');
     const r = await api('/api/acender', { prisma: ds.acender });
+    if (r.aguardando_agente) { toast(r.mensagem, 'neutro'); return carregar(); }
     toast(r.erro ? `Não acendeu: ${r.erro}` : `${plural((r.avancos || []).length, 'centelha nova', 'centelhas novas')} · ${nomeCurto(ds.acender)}`, r.erro ? 'neutro' : '');
     await carregar();
     if (!$('#gaveta').hidden && !r.erro) abrirPrisma(r.prisma || r.skill || ds.acender);
@@ -1186,6 +1200,7 @@ async function aoClicar(t, ev) {
     t.disabled = true;
     toast('Atualizando análises…', 'neutro');
     const r = await api('/api/leituras', {});
+    if (r.aguardando_agente) { toast(r.mensagem, 'neutro'); return carregar(); }
     toast(r.erro ? `Falhou: ${r.erro}` : (r.geradas ? plural(r.geradas, 'análise atualizada', 'análises atualizadas')
       : (E && E.modelo_pronto ? 'Nada gravado: já em dia ou o modelo não respondeu' : 'Sem modelo: configure em Ajustes')), 'neutro');
     return carregar();
@@ -1201,6 +1216,7 @@ async function aoClicar(t, ev) {
     t.disabled = true;
     toast('Acendendo…', 'neutro');
     const r = await api('/api/entrega/acender', { id: Number(ds.acenderEntrega) });
+    if (r.aguardando_agente) { toast(r.mensagem, 'neutro'); return carregar(); }
     toast(r.erro ? `Não acendeu: ${r.erro}` : `${plural((r.avancos || []).length, 'centelha ligada', 'centelhas ligadas')} à entrega`, r.erro ? 'neutro' : 'refletida');
     return carregar();
   }
@@ -1231,6 +1247,7 @@ async function aoClicar(t, ev) {
     t.disabled = true;
     toast('A Luzia está analisando…', 'neutro');
     const r = await api('/api/pedido', { acao: 'abrir', tipo, prisma, motivo });
+    if (r.aguardando_agente) { toast(r.mensagem, 'neutro'); return carregar(); }
     if (!r.erro) mostrarFormPedido = false;
     toast(r.erro ? `Não abriu: ${r.erro}` : 'Proposta pronta: confira abaixo', 'neutro');
     return carregar();
@@ -1239,6 +1256,7 @@ async function aoClicar(t, ev) {
     t.disabled = true;
     toast('Gerando a proposta… pode levar alguns minutos se o modelo estiver ocupado', 'neutro', null, 0);
     const r = await api('/api/pedido', { acao: 'propor', id: Number(ds.pedidoPropor) });
+    if (r.aguardando_agente) { toast(r.mensagem, 'neutro'); return carregar(); }
     toast(r.erro ? `Erro: ${r.erro}` : 'Proposta pronta: confira e aceite ou recuse', 'neutro');
     return carregar();
   }
@@ -1259,6 +1277,7 @@ async function aoClicar(t, ev) {
     const r = ds.dividirPrisma
       ? await api('/api/pedido', { acao: 'abrir', tipo: 'dividir', prisma: ds.dividirPrisma, motivo: 'um prisma por habilidade' })
       : await api('/api/pedido', { acao: 'dividir_todos' });
+    if (r.aguardando_agente) { toast(r.mensagem, 'neutro'); return carregar(); }
     toast(r.erro ? `Erro: ${r.erro}` : 'Divisão proposta: confira em Trajetória', 'neutro');
     return carregar();
   }
@@ -1272,12 +1291,14 @@ async function aoClicar(t, ev) {
     document.querySelectorAll(`[data-div-mover="${pid}"]`).forEach((s) => { mover[s.dataset.avancoId] = s.value; });
     Object.keys(mover).forEach((k) => { const i = antes.indexOf(mover[k]); if (i >= 0 && partes[i]) mover[k] = partes[i]; });
     const r = await api('/api/pedido', { acao: 'ajustar', id: Number(pid), partes, mover });
+    if (r.aguardando_agente) { toast(r.mensagem, 'neutro'); return carregar(); }
     toast(r.erro ? `Erro: ${r.erro}` : 'Divisão ajustada', 'neutro');
     return carregar();
   }
   if (ds.reativarPrisma) {
     t.disabled = true;
     const r = await api('/api/pedido', { acao: 'abrir', tipo: 'reativar', prisma: ds.reativarPrisma, motivo: 'Reativado pelo painel' });
+    if (r.aguardando_agente) { toast(r.mensagem, 'neutro'); return carregar(); }
     toast(r.erro ? r.erro : 'Pedido aberto: aceite em Trajetória', 'neutro');
     return carregar();
   }
