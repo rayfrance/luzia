@@ -484,7 +484,7 @@ def bt_feixe(f: dict, prefixo: str | None = None) -> dict:
 
 
 def bt_confirmar(f: dict) -> dict:
-    return {'rotulo': 'Sim, é minha', 'descricao': f"{f.get('valor_lm')} lm · {titulo_curto(f.get('titulo', ''), 30)}",
+    return {'rotulo': 'Acender luz própria', 'descricao': f"{f.get('valor_lm')} lm · {titulo_curto(f.get('titulo', ''), 30)}",
             'rodar': f"confirmar {f['id']}"}
 
 
@@ -775,16 +775,21 @@ def roteiro(a: dict) -> None:
             print(f'{i}. {p}')
     if a.get('onde_explorar'):
         print(f"**Onde olhar:** {a['onde_explorar']}")
-    print('\n---\nROTEIRO PARA O AGENTE (conduza como a Luzia, sem fazer o trabalho no lugar da pessoa):')
-    print('1. Mostre a centelha acima de forma curta, com o valor em lúmens.')
-    print(f"2. Siga este pedido da pessoa: «{a.get('prompt') or a.get('titulo', '')}»")
-    print('3. Faça UMA pergunta por vez e espere a resposta. Se a ação pede explorar o repositório, mostre só 2 lugares.')
-    print('4. Avalie a resposta final pela rubrica 0–4: ' + ' · '.join(f'{k} = {v}' for k, v in propriedade.RUBRICA.items())
-          + '. Nota 3 ou 4 confirma o entendimento; 0 a 2 pede outra tentativa, com uma dica do que faltou.')
-    print('5. Diga a nota e o porquê em uma linha, com um ponto forte e um próximo passo.')
-    print(f"6. Registre: {CLI} registrar {a['id']} --nota <0-4> --resumo '<1 linha do que a pessoa demonstrou, sem aspas simples>'")
-    print(f'7. Com nota 3 ou 4, pergunte se a pessoa quer acender a luz própria. Só com o sim dela rode: {CLI} confirmar {a["id"]}')
-    print('8. A saída de registrar e de confirmar termina com LUZIA_BOTOES: ofereça esses botões como próxima ação.')
+    print('\n---\nROTEIRO PARA O AGENTE (modo mentora: a Luzia guia, a pessoa aprende fazendo; não faça o trabalho por ela):')
+    print('1. Mostre a centelha acima de forma curta, com o valor em lm.')
+    print('2. Pergunte o que a pessoa já sabe do conceito e espere a resposta.')
+    print(f"3. Guie a partir disso, seguindo o pedido da centelha: «{a.get('prompt') or a.get('titulo', '')}». "
+          'Explique com o código dela, dê dicas; em centelhas de praticar ou explorar, proponha um passo pequeno no '
+          'repositório (para explorar, mostre só 2 lugares; um subagente pode localizar o código). Uma pergunta ou passo por vez.')
+    print('4. Confira o entendimento: a pessoa explica com as próprias palavras ou aplica no código.')
+    print('5. Se ainda faltar, continue guiando com outra explicação ou exemplo (nunca "nota baixa, tente de novo"). '
+          'A rubrica 0–4 é critério interno, não o foco da conversa: '
+          + ' · '.join(f'{k} = {v}' for k, v in propriedade.RUBRICA.items()) + '.')
+    print(f"6. Quando ela demonstrar domínio (3 ou 4), rode {CLI} registrar {a['id']} --nota <3-4> --resumo "
+          "'<1 linha do que a pessoa demonstrou, sem aspas simples>' e LOGO EM SEGUIDA, sem perguntar, "
+          f"{CLI} confirmar {a['id']}. Diga: \"✦ A centelha {titulo_curto(a.get('titulo', ''), 40)} foi acesa por você · "
+          f"+{a.get('valor_lm')} lm na sua luz própria\", com um ponto forte e o próximo passo, e lembre que \"Não é minha\" desfaz.")
+    print('7. A saída de registrar e de confirmar termina com LUZIA_BOTOES: ofereça esses botões como próxima ação.')
 
 
 def hoje(plan: dict, state: dict) -> None:
@@ -872,12 +877,12 @@ def _print_proposta(p: dict) -> None:
                   + (' (você moveu)' if a.get('movido') else ''))
         return
     if p.get('tipo') == 'arquivar':
-        print('- **Proposta da Luzia:** a luz deste prisma sai da trajetória e do avanço; nada se perde e ela volta '
+        print('- **Proposta da Luzia:** a luz deste prisma sai da trajetória e do progresso; nada se perde e ela volta '
               'se você reativar o prisma')
         return
     if p.get('tipo') == 'reativar':
         print('- **Proposta da Luzia:** o prisma volta à trajetória com a luz que já tinha; ao aceitar nasce uma nova '
-              'versão e o avanço é recalculado')
+              'versão e o progresso é recalculado')
         return
     palavras = proposta.get('palavras_chave') or []
     if palavras:
@@ -885,7 +890,7 @@ def _print_proposta(p: dict) -> None:
     alvo = int(proposta.get('alvo_estimado_lm') or 0) or jogo.ALVO_PADRAO
     origem = 'a soma das centelhas iniciais' if proposta.get('acoes') else 'o alvo padrão de um prisma novo'
     print(f"- **Proposta da Luzia:** o alvo da trajetória cresce cerca de **{alvo} lm** ({origem}). "
-          'O valor exato sai ao aceitar, quando as centelhas entram no catálogo; nasce uma nova versão e o avanço é recalculado.')
+          'O valor exato sai ao aceitar, quando as centelhas entram no catálogo; nasce uma nova versão e o progresso é recalculado.')
     if proposta.get('nota'):
         print(f"- **Sua nota:** {proposta['nota']}")
     if p.get('tipo') in ('incluir', 'mudar_meta'):
@@ -901,7 +906,7 @@ def _mover_de(itens: list[str] | None) -> dict[str, str]:
     for item in itens or []:
         aid_, sep, parte = str(item).partition('=')
         if not sep or not aid_.strip() or not parte.strip():
-            raise ValueError(f'use --mover <avanço>="<habilidade>" (recebi {item!r})')
+            raise ValueError(f'use --mover <centelha>="<habilidade>" (recebi {item!r})')
         out[aid_.strip().lstrip('#').lower()] = parte.strip().strip('"')
     return out
 
@@ -996,7 +1001,7 @@ def _pedido(con, sub: str, extras: list[str], args) -> None:
                 nomes = ' '.join(f"'{x['nome']}'" for x in (atual.get('proposta') or {}).get('partes') or [])
                 print(f"O que você quer mudar na divisão de {atual['prisma']}? Diga os nomes das habilidades ou para "
                       f"qual delas vai uma centelha, e a Luzia roda `pedido ajustar {pid} --partes {nomes}` "
-                      f"ou `pedido ajustar {pid} --mover <avanço>='<habilidade>'`.")
+                      f"ou `pedido ajustar {pid} --mover <centelha>='<habilidade>'`.")
                 _print_proposta(atual)
                 botoes([b for b in _botoes_pedido(pid, atual) if 'Ajustar' not in b['rotulo']],
                        'Ajustar a divisão? Responda no chat, ou decida já:')
@@ -1239,8 +1244,8 @@ def cmd_entrega_detalhe(entrega_id: int, plan: dict) -> None:
     lacunas = [d for d in ('P3', 'P4') if not dims.get(d)]
     abertos = [a for a in det['avancos_feitos'] if a.get('dimensao') in lacunas and a.get('estado') in jogo.ABERTOS]
     bts = [bt_feixe(a) for a in abertos[:2]]
-    if lacunas and det.get('prismas') and {a['dimensao'] for a in abertos} < set(lacunas):  # sem prisma, não há o que provar
-        bts.append({'rotulo': f"Provar {' e '.join(lacunas)}",
+    if lacunas and det.get('prismas') and {a['dimensao'] for a in abertos} < set(lacunas):  # sem prisma, não há o que praticar
+        bts.append({'rotulo': f"Praticar {' e '.join(lacunas)}",
                     'descricao': '2 centelhas curtas ligadas a esta entrega · ~10 s',
                     'rodar': f"acender-entrega {det['id']}"})
     bts += [bt_feixe(a) for a in det['avancos_uteis'][:2]]
@@ -1722,7 +1727,7 @@ def _main() -> None:
     ap.add_argument('--meta', type=int, default=None, help=argparse.SUPPRESS)  # legado: aceito e ignorado
     ap.add_argument('--palavras', default='')
     ap.add_argument('--partes', nargs='+', default=None, help='pedido ajustar (dividir): nomes das habilidades')
-    ap.add_argument('--mover', action='append', default=None, help='pedido ajustar (dividir): <avanço>=<habilidade>')
+    ap.add_argument('--mover', action='append', default=None, help='pedido ajustar (dividir): <centelha>=<habilidade>')
     ap.add_argument('--base-url', default='', help='modelo usar: endereço do provedor compatível com OpenAI')
     ap.add_argument('--arquivo', default='', help='responder: arquivo com o JSON que o agente gerou')
     ap.add_argument('--modelo', default='', help='responder: o modelo do agente que gerou a resposta (para o registro)')
@@ -2134,7 +2139,8 @@ def _main() -> None:
     if args.comando in ('acender', 'trecho'):
         if not (args.valor or args.prisma or args.skill):  # sem prisma, pergunta: nada é gerado por adivinhação
             abertos = [p['nome'] for p in jogo.luz(plan)['prismas'] if not p['na_meta']]
-            print('Para qual prisma? Ex.: `acender Git`.')
+            print('Para qual prisma? Os da sua trajetória: ' + ', '.join(nome_prisma(n) for n in abertos)
+                  + '. Ex.: `/luzia:acender ' + (nome_prisma(abertos[0]) if abertos else 'Git') + '`.')
             botoes([{'rotulo': f'Acender: {nome_prisma(n)}', 'descricao': '3 centelhas novas', 'rodar': f'acender {n}'}
                     for n in abertos[:4]], 'Qual prisma?')
             return
@@ -2189,7 +2195,7 @@ def _main() -> None:
             return
         print(f"✦ Desfeito: \"{r['titulo']}\" voltou a ser uma centelha acesa pelo agente ({r['lm']} lm saíram da sua luz "
               'própria). Obrigada: isso ensina a Luzia a ler melhor.')
-        botoes([bt_feixe({**a, 'estado': 'refletida'})], 'Quer converter agora, explicando o porquê?')
+        botoes([bt_feixe({**a, 'estado': 'refletida'})], 'Quer praticar agora, com a Luzia guiando?')
         return
 
     if args.comando == 'enviar':
@@ -2253,16 +2259,17 @@ def _main() -> None:
         f, nota = res['feixe'], res['nota']
         rubrica = propriedade.RUBRICA[max(0, min(4, nota))]
         if res['confirmada']:
-            print(f'◐ Nota {nota} de 4 · a Luzia confirmou seu entendimento')
+            print(f'◐ Nota {nota} de 4 · entendimento demonstrado')
             print(f"Você {rubrica}." + (f" — {args.resumo[:200]}" if args.resumo else ''))
-            print(f"Falta o seu sim para a centelha ser acesa por você ({f.get('valor_lm')} lm).")
-            botoes([bt_confirmar(f), *proximos_botoes(plan, {a['id']})[:2]], 'Sim, é minha?')
+            print(f"Agora rode {CLI} confirmar {a['id']} para acender a centelha na sua luz própria "
+                  f"({f.get('valor_lm')} lm), sem perguntar; \"Não é minha\" desfaz depois.")
+            botoes([{**bt_confirmar(f), 'rotulo': 'Acender'}, *proximos_botoes(plan, {a['id']})[:2]], 'Próximo passo?')
             return
         print(f'◐ Nota {nota} de 4 · ainda convertendo')
         if args.resumo:
             print(f"O que você mostrou: {args.resumo[:200]}")
-        print(f"Para converter, falta: {propriedade.RUBRICA[3]} (nota 3) ou {propriedade.RUBRICA[4]} (nota 4).")
-        print(f"A centelha vale os mesmos {f.get('valor_lm')} lm. Tente de novo quando quiser.")
+        print(f"Para a luz ser sua, falta: {propriedade.RUBRICA[3]} (nota 3) ou {propriedade.RUBRICA[4]} (nota 4).")
+        print(f"A centelha vale os mesmos {f.get('valor_lm')} lm. A Luzia segue guiando com outra explicação ou exemplo.")
         botoes([bt_feixe(f, 'Continuar: '), *proximos_botoes(plan, {a['id']})[:2]], 'Próximo passo?')
         return
 

@@ -760,7 +760,7 @@ def ritmo(plan: dict, horizonte: str = '') -> dict:
 
 # ------------------------------------------------------------------ dossiê
 TIPO_PEDIDO = {'incluir': 'incluir skill', 'arquivar': 'arquivar skill', 'reativar': 'reativar skill',
-               'mudar_meta': 'mudar a meta', 'dividir': 'dividir skill', 'propor_meta': 'definir as ações da meta'}
+               'mudar_meta': 'mudar a meta', 'dividir': 'dividir skill', 'propor_meta': 'definir as centelhas da meta'}
 SQL_PEDIDOS_ACEITOS = """
     SELECT p.tipo, p.prisma, p.motivo, p.criado_em, p.decidido_em, l.texto, l.modelo, l.criado_em AS leitura_em
     FROM pedido p LEFT JOIN leitura l ON l.id = p.leitura_id
@@ -777,16 +777,16 @@ def dossie(plan: dict, titulo: str = 'agora', con: sqlite3.Connection | None = N
     pedidos = con.execute(SQL_PEDIDOS_ACEITOS).fetchall()
     linhas = [
         f'# Dossiê de evidências · {titulo} · {agora()[:10]}', '',
-        f"Trajetória: **{t['pct']}% do caminho em autoria própria** ({t['contado']} de {t['alvo_lm']} pontos de evidência "
-        f"do alvo da meta; {t['luz_pct']}% das evidências coletadas são de autoria própria).", '',
-        '## Ações com autoria própria (avaliadas pela rubrica 0–4 ou dirigidas pela pessoa)',
+        f"Trajetória: **{t['pct']}% do caminho em luz própria** ({t['contado']} de {t['alvo_lm']} lm "
+        f"do alvo da meta; {t['luz_pct']}% da luz coletada é própria).", '',
+        '## Centelhas acesas por você (avaliadas de 0 a 4 ou dirigidas por você)',
     ]
     for f in sorted(proprias, key=lambda x: (x.get('historico') or [{}])[-1].get('quando', '')):
-        nota = f"nota {f.get('nota')}/4" if f.get('nota') is not None else 'dirigida pela pessoa'
+        nota = f"nota {f.get('nota')}/4" if f.get('nota') is not None else 'dirigida por você'
         onde = f" · {f.get('onde')}" if f.get('onde') else ''
         quando = (f.get('historico') or [{}])[-1].get('quando', '')[:10]
         linhas.append(f"- {quando} · **{f.get('titulo')}** · {f.get('skill_plano') or f.get('skill')} · {nota} · "
-                      f"{f.get('valor_lm')} pontos de evidência{onde}" + (f" — {f['resumo']}" if f.get('resumo') else ''))
+                      f"{f.get('valor_lm')} lm{onde}" + (f" — {f['resumo']}" if f.get('resumo') else ''))
     if not proprias:
         linhas.append('- nenhuma ainda')
     linhas += ['', '## Pedidos de mudança aceitos']
@@ -803,13 +803,13 @@ def dossie(plan: dict, titulo: str = 'agora', con: sqlite3.Connection | None = N
         linhas.append('- nenhum')
     linhas += ['', '## Por skill']
     for p in t['prismas']:
-        linhas.append(f"- {p['nome']}: {p['pct']}% do alvo em autoria própria · {p['contado']} de {p['alvo_lm']} pontos de evidência · "
-                      f"{p['n_propria']} de {p['n']} ações próprias")
+        linhas.append(f"- {p['nome']}: {p['pct']}% do alvo em luz própria · {p['contado']} de {p['alvo_lm']} lm · "
+                      f"{p['n_propria']} de {p['n']} centelhas acesas por você")
     historico = trajetoria.historico_subidas(con)
     if historico:
         linhas += ['', '## Histórico (modelo anterior, por níveis)']
-        linhas += [f"- {h['quando'][:10]} · {h['skill']} → nível {h['para']} ({h['lm']} pontos de evidência no período, "
-                   f"{h['luz_propria']}% de autoria própria)" for h in historico]
+        linhas += [f"- {h['quando'][:10]} · {h['skill']} → nível {h['para']} ({h['lm']} lm no período, "
+                   f"{h['luz_propria']}% de luz própria)" for h in historico]
     linhas += ['', '_Gerado localmente pela Luzia a partir das evidências registradas; não substitui a avaliação do seu líder._']
     DOSSIES.mkdir(parents=True, exist_ok=True)
     caminho = DOSSIES / f"dossie-{agora()[:10]}-{titulo.replace(' ', '-')}.md"

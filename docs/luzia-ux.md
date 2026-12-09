@@ -14,7 +14,7 @@ Decidido com a Rayane depois do teste do painel: a tela misturava "luz refletida
 | **lúmen (lm)** | o valor de uma centelha, mostrado como "vale N lm", com o "Por que N lm" | pontos |
 | **luz própria** | o total, em lm, das centelhas acesas por você num prisma | "a centelha vira luz própria" |
 | **luz refletida** | o total, em lm, das centelhas acesas pelo agente num prisma | "luz refletida para converter · N centelhas" |
-| **converter** | o verbo: a centelha acesa pelo agente passa a ser acesa por você | — |
+| **converter** | o verbo: a Luzia guia você até dominar o conceito e a centelha passa a ser acesa por você | — |
 | **prisma** | uma habilidade da meta, com alvo em lm | "skill" sozinho na tela |
 | **contexto** | um grupo de pastas (emprego, freela, estudo, pessoal) com dados próprios | "perfil", "workspace" |
 
@@ -36,11 +36,11 @@ Nome real primeiro; a metáfora de luz só onde explica algo.
   - **Por acender** (`apagada`): a Luzia a captou; ninguém aplicou nem explicou o conceito ainda.
   - **Luz refletida** (`refletida`): o agente aplicou o conceito; a luz ainda é dele. Esta é a que você pode converter.
   - **Convertendo** (`convertendo`): você começou a explicar, e a Luzia conduz com uma pergunta por vez.
-  - **Luz própria** (`propria`): você explicou, a Luzia confirmou e você disse sim; ou você dirigiu o conceito no seu próprio prompt (centelhas do chat).
+  - **Luz própria** (`propria`): a Luzia guiou você até dominar o conceito e ela acendeu sozinha; ou você dirigiu o conceito no seu próprio prompt (centelhas do chat).
   - Há também **descartada**: sai de todas as contas e pode ser restaurada.
-- **Converter**: transformar luz refletida em luz própria. A Luzia pergunta, você explica, ela confirma (nota 3 ou 4) e só com o seu sim a luz muda.
+- **Converter**: transformar luz refletida em luz própria. A Luzia guia como mentora: pergunta o que você sabe, explica com o seu código, dá dicas e propõe uma prática pequena; ao dominar (nota 3 ou 4), a luz muda sozinha, sem confirmação extra.
 - **Lúmen (lm)**: o valor de uma centelha, fixo desde que ela entra no catálogo.
-- **Luz própria / Luz refletida**: a luz própria é o que você dirigiu, explicou e confirmou; a refletida é o que o agente aplicou sozinho.
+- **Luz própria / Luz refletida**: a luz própria é o que você dirigiu ou dominou com a Luzia; a refletida é o que o agente aplicou sozinho.
 - **Propriedade** (fora do jogo, nas Entregas): quanto de uma **entrega** é seu, medido de P1 a P4 com base visível.
 - **Foco**: a Luzia observando a sessão com intenção (*Em foco*, *Em silêncio* ou *Fora de foco*).
 - **Cartão da sessão**: no chat, quando a Luzia em foco vê o agente aplicar um conceito, aparece `✦ Centelha da sessão · DDD · 45 lm para converter` com os botões "Converter agora" e "Depois".
@@ -51,13 +51,13 @@ Nome real primeiro; a metáfora de luz só onde explica algo.
 ## Progresso sem calendário
 - O **avanço** de um prisma é a luz própria dele, até o **alvo**, sobre o alvo. O alvo é o lm das centelhas da meta quando ela é definida (na triagem, que completa cada prisma com pelo menos 3 centelhas, ou ao mudar a meta) e fica fixo: acender centelhas novas cria oportunidades e capturar luz refletida não mexe nele, então o avanço só sobe. Ao lado aparece a **composição**: quanto da luz já coletada (própria + refletida + convertendo) é sua; as apagadas ficam de fora. Não há níveis.
 - A trajetória soma os prismas ativos. O rótulo de carreira (ex.: Júnior 3 → Plena) vem do plano.
-- A luz só muda com o seu sim: a Luzia confirma o entendimento, você decide acender.
+- A luz acende sozinha quando você domina o conceito; sem dupla validação. "Não é minha" desfaz.
 - O **prazo** declarado apenas calibra o ritmo sugerido. Não cria datas obrigatórias nem trava o progresso.
 - Em 1/3, 2/3 e 100% do avanço da trajetória, a Luzia gera um **dossiê de evidências** local (centelhas próprias com nota, onde e data, e os pedidos de mudança aceitos). O que se conquistou no modelo anterior aparece como "Histórico (modelo anterior)".
 - Quando um prisma fica sem centelha por converter ou por acender, a Luzia oferece **acender 3 centelhas novas** dele (`/luzia:acender`).
 
 ## Sempre uma ação (paridade chat × painel)
-Toda saída da Luzia termina em botões (`LUZIA_BOTOES` no CLI e opções equivalentes no painel): continuar uma conversão, confirmar uma luz própria, converter uma luz refletida, acender 3 centelhas, responder ao pedido de mudança ou abrir um filtro. `/luzia:hoje` é o ponto de partida. Toda ação existe no chat e no painel (`Hoje · Trajetória · Centelhas · Entregas · Ajustes`); o painel nunca é obrigatório.
+Toda saída da Luzia termina em botões (`LUZIA_BOTOES` no CLI e opções equivalentes no painel): continuar uma conversão, acender uma luz própria, converter uma luz refletida, acender 3 centelhas, responder ao pedido de mudança ou abrir um filtro. `/luzia:hoje` é o ponto de partida. Toda ação existe no chat e no painel (`Hoje · Trajetória · Centelhas · Entregas · Ajustes`); o painel nunca é obrigatório.
 
 ## Lúmens
 O valor de uma centelha (`valor_lm`) é calculado **uma vez**, quando ela entra no catálogo, e nunca muda. Assim o percentual não pula sozinho. A conta fica guardada e visível.
@@ -67,7 +67,7 @@ O valor de uma centelha (`valor_lm`) é calculado **uma vez**, quando ela entra 
 - Total entre 10 e 100 lm. Exemplos: uma explicação de 5 min que nasce do chat vale 40 lm; uma prática de 15 min, 70 lm.
 - As parcelas seguem a profundidade para que um conceito citado de passagem não valha quase o mesmo que uma prática longa.
 
-**A conversão.** Rubrica 0–4 sobre a sua explicação: `4` e `3` confirmam o entendimento; `0` a `2` pedem outra tentativa, com uma dica do que faltou. A centelha continua convertendo e vale os mesmos lm. Só com nota 3 ou 4 e o seu sim a centelha fica acesa por você.
+**A conversão.** Rubrica 0–4 sobre a sua explicação: `4` e `3` indicam que você domina o conceito; `0` a `2` pedem outra tentativa, com uma dica do que faltou. A centelha continua convertendo e vale os mesmos lm. Com nota 3 ou 4 a centelha acende sozinha como acesa por você.
 
 ## Passivos: o foco no Claude Code
 O foco reconhece por **centelha**, não por prisma, com as palavras de cada uma. Não há teto diário nem limite de captação: o lm é da centelha e **cada centelha muda de luz uma vez**, então repetir não infla o progresso.

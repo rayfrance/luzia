@@ -396,7 +396,7 @@ def cartao_refletida(skill: str, titulo: str, centelha: str = '', lm: int = 0, p
         'Termine a tarefa normalmente. Só no FIM da resposta, mostre em no máximo 3 linhas:\n'
         f'✦ Luzia · centelha da sessão: "{titulo}" ({curto}) · acesa pelo agente · vale {lm} lm · /luzia:converter {titulo}\n'
         '<1 linha: onde o conceito aparece concretamente nesta mudança>\n'
-        '▸ Converter: você explica por que o agente fez assim, e a centelha passa a ser acesa por você.\n'
+        '▸ Converter com a Luzia: ela guia você até dominar o conceito, e a centelha acende como acesa por você.\n'
         'Depois, use AskUserQuestion com "Converter agora" e "Depois". Converter agora: rode '
         f'`{CLI} fazer "{titulo}" --onde aqui` e siga o roteiro. Depois: nada a fazer (a centelha continua acesa pelo agente).'
     )
@@ -439,7 +439,7 @@ def ao_enviar_prompt(event: dict, cfg: dict) -> None:
         except Exception as e:
             arquivos.registrar_erro('observer fila', e)
         visiveis.append(f'✦ Luzia: a centelha "{titulo}" que você separou no painel está esperando. '
-                        f'Para praticar agora: /luzia:converter {titulo}')
+                        f'Para praticar com a Luzia agora: /luzia:converter {titulo}')
         partes.append(f'[Luzia · fila] A pessoa separou no painel a centelha "{titulo}" para praticar. Ela já vê o aviso. '
                       f'Se ela pedir para praticar agora, rode `{CLI} fazer "{titulo}" --onde aqui` e siga o roteiro.')
     try:  # pedidos do painel que precisam do modelo do agente: anuncia cada um uma vez
@@ -509,7 +509,7 @@ def ao_terminar_resposta(event: dict, cfg: dict) -> None:
         ja_mostrou = 'Centelha da sessão' in str(event.get('last_assistant_message') or '')
         for c in ([] if ja_mostrou else (st.get('cartoes') or [])[-1:]):
             linhas.append(f'✦ Centelha da sessão · {_curto(c["prisma"])} · {c["titulo"]} · acesa pelo agente · {c["lm"]} lm para '
-                          f'converter: /luzia:converter {c["titulo"]}')
+                          f'converter com a Luzia: /luzia:converter {c["titulo"]}')
         leitura.atualizar(sid, cartoes=[])
         linhas += leitura.avisos_para_mostrar(sid)
     try:
@@ -589,7 +589,7 @@ def na_espera(event: dict, cfg: dict) -> None:
     f = max(refletidas, key=lambda x: int(x.get('valor_lm') or 0))
     leitura.atualizar(sid, espera_aviso_em=leitura.agora())
     emitir(event.get('hook_event_name', 'SubagentStart'),
-           visivel=f'✦ Luzia: enquanto o agente trabalha, que tal tornar própria "{f.get("titulo", "")}" '
+           visivel=f'✦ Luzia: enquanto o agente trabalha, que tal praticar com a Luzia "{f.get("titulo", "")}" '
                    f'({_curto(f.get("skill_plano") or f.get("skill") or "")}, vale {f.get("valor_lm")} lm)? '
                    f'Abra pelo painel ou rode /luzia:converter {f.get("titulo", "")} numa sessão nova.')
 
