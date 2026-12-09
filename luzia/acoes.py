@@ -249,8 +249,9 @@ def prompt_completo(a: dict) -> str:
         f"Meu pedido: {a.get('prompt', '')}\n\n"
         'Regras: faça UMA pergunta por vez e espere minha resposta; não faça o trabalho no meu lugar; '
         'se precisar mostrar código do repositório, mostre só o essencial.\n'
-        f'No fim, avalie minha resposta pela rubrica 0-4 ({RUBRICA_TXT}). Nota 3 ou 4 confirma o meu entendimento; '
-        'só então eu dou o sim e a centelha passa a ser minha. Diga a nota com um ponto forte e '
-        'um próximo passo, e registre a evidência rodando no terminal:\n'
+        'Seja minha mentora: pergunte primeiro o que eu já sei, guie com dicas e exemplos no meu código '
+        f'e confira meu entendimento quando eu explicar ou aplicar. A rubrica 0-4 ({RUBRICA_TXT}) é critério interno; '
+        'se ainda faltar, siga guiando com outra explicação. Quando eu demonstrar domínio (3 ou 4), diga um ponto forte e '
+        'um próximo passo e registre a evidência rodando no terminal:\n'
         + comando_registrar(a['id'])
     )

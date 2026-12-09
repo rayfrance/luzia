@@ -68,11 +68,11 @@ def _secao(texto, titulo):
 
 def test_dossie_lista_so_acoes_proprias(plan):
     texto = jogo.dossie(plan, 'teste').read_text(encoding='utf-8')
-    assert '- nenhuma ainda' in _secao(texto, 'Ações com autoria própria (avaliadas pela rubrica 0–4 ou dirigidas pela pessoa)')
+    assert '- nenhuma ainda' in _secao(texto, 'Centelhas acesas por você (avaliadas de 0 a 4 ou dirigidas por você)')
     f = _da_meta(plan, DDD)
     _converter(f['id'], plan, nota=3)
     texto = jogo.dossie(plan, 'teste').read_text(encoding='utf-8')
-    proprias = _secao(texto, 'Ações com autoria própria (avaliadas pela rubrica 0–4 ou dirigidas pela pessoa)')
+    proprias = _secao(texto, 'Centelhas acesas por você (avaliadas de 0 a 4 ou dirigidas por você)')
     assert f['titulo'] in proprias and 'nota 3/4' in proprias
 
 
@@ -85,10 +85,10 @@ def test_dossie_mostra_os_niveis_antigos_como_historico(plan):
 
 def test_dossie_em_linguagem_formal(plan):
     texto = jogo.dossie(plan, 'teste').read_text(encoding='utf-8').lower()
-    for proibida in ('feixe', 'degrau', 'prisma', 'lúmen', 'lampejo', 'centelha'):
+    for proibida in ('feixe', 'degrau', 'lúmen', 'lampejo', 'pontos', 'autoria'):
         assert proibida not in texto
-    assert 'skill' in texto and 'ações' in texto and 'autoria própria' in texto
-    assert not re.search(r'\blm\b', texto)
+    assert 'skill' in texto and 'centelhas' in texto and 'luz própria' in texto
+    assert re.search(r'\blm\b', texto)
 
 
 def test_dossie_lista_pedidos_aceitos(plan):

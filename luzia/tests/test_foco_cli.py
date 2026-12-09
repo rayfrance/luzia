@@ -171,7 +171,7 @@ def test_botao_do_foco_leva_a_conversao_ate_a_luz_propria(privado, repo, monkeyp
     assert 'Convertendo' in converter and 'ROTEIRO PARA O AGENTE' in converter
     cid = bts[0]['rodar'].split()[1]
     avaliada = rodar(monkeypatch, 'registrar', cid, '--nota', '4', '--resumo', 'separei o agregado')
-    assert 'a Luzia confirmou seu entendimento' in avaliada and botoes_de(avaliada)[0]['rodar'] == f'confirmar {cid}'
+    assert 'entendimento demonstrado' in avaliada and botoes_de(avaliada)[0]['rodar'] == f'confirmar {cid}'
     confirmada = rodar(monkeypatch, 'confirmar', cid)
     assert re.match(r'✦ \*\*\+\d+ lm na sua luz própria\*\* · DDD 0% → \d+%', confirmada), confirmada
     rodadas = [(r['luz'], r['fonte']) for r in _consulta('SELECT * FROM lumen ORDER BY id')]

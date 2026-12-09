@@ -62,7 +62,7 @@ def test_privado_de_fora_segue_o_modo_antigo_nos_ganchos_rapidos(mundo, monkeypa
     troca = {'hook_event_name': 'CwdChanged', 'old_cwd': str(mundo['work']), 'new_cwd': str(tmp_path)}
     assert ganchos.tratar(troca) == (True, None)
     commit = ganchos.tratar(_ev(tmp_path, 'Bash', command='git commit -m x'))[1]
-    assert 'explicar' in commit['systemMessage']  # o lembrete continua, mesmo numa pasta sem contexto
+    assert 'praticar' in commit['systemMessage']  # o lembrete continua, mesmo numa pasta sem contexto
     monkeypatch.setenv('LUZIA_PRIVATE', contextos.pasta_dados(mundo['cw']))  # o privado de um contexto: vale o registro
     assert _negou(ganchos.tratar(ler_neo)[1])
 

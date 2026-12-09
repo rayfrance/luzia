@@ -63,7 +63,7 @@ def test_dossie_usa_o_alvo_por_prisma(privado, monkeypatch):
     jogo.sincronizar(plan)
     texto = jogo.dossie(plan, 'teste').read_text(encoding='utf-8')
     # linguagem formal ("pontos de evidência", "ações"), mas contando contra o alvo de cada skill, como o avanço
-    assert 'do alvo em autoria própria' in texto and 'pontos de evidência do alvo da meta' in texto
+    assert 'do alvo em luz própria' in texto and ' lm do alvo da meta' in texto
 
 
 def test_planner_nao_pede_niveis_ao_modelo():

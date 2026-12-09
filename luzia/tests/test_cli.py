@@ -259,7 +259,7 @@ def test_registrar_nota_2_continua_convertendo_com_a_dica(privado, monkeypatch):
     v = visivel(s).splitlines()
     assert v[0] == '◐ Nota 2 de 4 · ainda convertendo'
     assert 'O que você mostrou: Falta comparar com uma alternativa' in v
-    assert any(l.startswith('Para converter, falta: ') for l in v)
+    assert any(l.startswith('Para a luz ser sua, falta: ') for l in v)
     bts = botoes_de(s)
     assert bts[0]['rodar'] == f'fazer {f1}' and bts[0]['rotulo'].startswith('Continuar: ')
     assert all(b['rodar'] != f'confirmar {f1}' for b in bts)
@@ -273,15 +273,15 @@ def test_registrar_nota_4_confirma_e_oferece_acender_luz_propria(privado, monkey
     f1 = _apagadas(plan)[0]
     s = _converter_ate_confirmar(monkeypatch, f1, nota=4)
     linhas = visivel(s).splitlines()
-    assert linhas[0] == '◐ Nota 4 de 4 · a Luzia confirmou seu entendimento'
-    assert 'Falta o seu sim' in visivel(s)
+    assert linhas[0] == '◐ Nota 4 de 4 · entendimento demonstrado'
+    assert 'confirmar' in visivel(s) and 'Sim, é minha' not in s
     primeiro = botoes_de(s)[0]
-    assert primeiro['rotulo'] == 'Sim, é minha' and primeiro['rodar'] == f'confirmar {f1}'
+    assert primeiro['rotulo'] == 'Acender' and primeiro['rodar'] == f'confirmar {f1}'
     f = jogo._um(f1)
     assert f['estado'] == 'convertendo' and f['confirmada_em']  # ainda não é luz própria: falta o sim
     assert jogo.livro() == []
     s3 = _converter_ate_confirmar(monkeypatch, _apagadas(plan)[0], nota=3)  # nota 3 também confirma
-    assert visivel(s3).splitlines()[0] == '◐ Nota 3 de 4 · a Luzia confirmou seu entendimento'
+    assert visivel(s3).splitlines()[0] == '◐ Nota 3 de 4 · entendimento demonstrado'
 
 
 def test_confirmar_vira_luz_propria_e_mostra_o_ganho(privado, monkeypatch):
@@ -493,10 +493,10 @@ def test_dossie_formal(privado, monkeypatch):
     assert m, f'Caminho do dossiê não encontrado em:\n{s}'
     conteudo = Path(m.group(1).strip()).read_text(encoding='utf-8')
 
-    assert '## Ações com autoria própria' in conteudo
+    assert '## Centelhas acesas por você' in conteudo
     assert '## Pedidos de mudança aceitos' in conteudo and '## Por skill' in conteudo
-    assert 'pontos de evidência' in conteudo and 'autoria própria' in conteudo
-    secao_proprias = conteudo.split('## Ações com autoria própria')[1].split('## Pedidos')[0]
+    assert ' lm' in conteudo and 'luz própria' in conteudo and 'pontos' not in conteudo
+    secao_proprias = conteudo.split('## Centelhas acesas por você')[1].split('## Pedidos')[0]
     assert jogo._um(f1)['titulo'] in secao_proprias and 'nota 4/4' in secao_proprias
     assert 'Modelou agregado com invariantes claras' in secao_proprias
     assert 'Pausa temporária' in conteudo
@@ -796,7 +796,7 @@ def test_nota_baixa_diz_o_que_falta_pela_rubrica(privado, monkeypatch):
     plan = pipeline.load_state()['plano']
     fid = _apagadas(plan)[0]
     s = _converter_ate_confirmar(monkeypatch, fid, nota=2, resumo='explicou parte')
-    assert 'O que você mostrou: explicou parte' in s and 'Para converter, falta: comparou com uma alternativa' in s
+    assert 'O que você mostrou: explicou parte' in s and 'Para a luz ser sua, falta: comparou com uma alternativa' in s
 
 
 def test_acender_sem_prisma_pergunta_e_nao_gera_nada(privado, monkeypatch):
@@ -852,3 +852,15 @@ def test_rodada12_pedido_sem_proposta_oferece_gerar_e_nao_aceitar(privado, monke
     monkeypatch.setattr(pedidos, 'propor', lambda con, i, **k: gerou.append((i, k)) or pedidos.listar(con)[0])
     rodar(monkeypatch, 'pedido', 'ajustar', str(pid))
     assert gerou == [(pid, {'palavras': None, 'nota': None})]  # sem proposta, ajustar sem argumentos gera a proposta em vez de perguntar
+
+
+def test_roteiro_de_mentora_sem_dupla_validacao(privado, monkeypatch):
+    """A Luzia é mentora: o roteiro não pergunta "Sim, é minha" e manda confirmar logo após registrar com 3 ou 4."""
+    plan = pipeline.load_state()['plano']
+    fid = _apagadas(plan)[0]
+    s = rodar(monkeypatch, 'converter', fid)
+    v = visivel(s)
+    assert 'Sim, é minha' not in s and 'é minha?' not in s
+    assert 'Pergunte o que a pessoa já sabe' in v
+    assert f'registrar {fid}' in v and f'LOGO EM SEGUIDA, sem perguntar' in v and f'confirmar {fid}' in v
+    assert '3 ou 4' in v and 'foi acesa por você' in v and 'Não é minha' in v

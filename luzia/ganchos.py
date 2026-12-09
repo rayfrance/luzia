@@ -176,11 +176,11 @@ def antes_do_commit(evento: dict, modo_antigo: bool = False) -> dict | None:
         return None
     if not modo_antigo and contextos.existe() and contextos.do_cwd(evento.get('cwd', '')) is None:
         return None
-    return {'systemMessage': '✦ Luzia: antes de entregar, você consegue explicar esta mudança? Depois do commit, '
+    return {'systemMessage': '✦ Luzia: antes de entregar, que tal praticar esta mudança com a Luzia? Depois do commit, '
                              '/luzia:entregas mostra o que é seu nela.',
             'hookSpecificOutput': {'hookEventName': 'PreToolUse',
-                                   'additionalContext': 'A Luzia registra esta entrega. A pessoa pode provar depois, em '
-                                                        '/luzia:entregas, que entende o que foi entregue.'}}
+                                   'additionalContext': 'A Luzia registra esta entrega. A pessoa pode praticar depois com a Luzia, em '
+                                                        '/luzia:entregas, o que foi entregue.'}}
 
 
 def pasta_mudou(evento: dict) -> dict | None:
