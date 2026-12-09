@@ -76,6 +76,10 @@ def estado_sintetico() -> dict:
     }
 
 
+def pytest_configure(config):
+    config.addinivalue_line('markers', 'e2e: fluxos do painel no navegador (Playwright, Chromium headless)')
+
+
 def pytest_unconfigure(config):
     shutil.rmtree(_SENTINELA, ignore_errors=True)
 
@@ -104,13 +108,14 @@ def privado(tmp_path, monkeypatch) -> Path:
     pasta.mkdir()
     repo.mkdir()
     _escrever(pasta / 'entrada.json', {'repo': str(repo), 'author': 'Pessoa Teste', 'horizonte': '12 meses'})
-    _escrever(pasta / 'observer.json', {'modo': 'ativo', 'autorizados': [str(repo)]})
+    _escrever(pasta / 'observer.json', {'modo': 'ativo', 'autorizados': [str(repo)], 'leitura': 'palavras'})  # os testes antigos: luz pela palavra; a leitura passiva tem testes próprios
     _escrever(pasta / 'career_state.json', estado_sintetico())
     # Desde 0.5.0 o padrão é o modelo do agente; os testes antigos simulam o caminho por API (Gemini).
     # Os testes do modo agente gravam {'provedor': 'agente'} explicitamente (test_agente.py).
     _escrever(pasta / 'modelo.json', {'provedor': 'gemini', 'modelo': 'gemini-3.5-flash-lite', 'base_url': ''})
 
     monkeypatch.setenv('LUZIA_PRIVATE', str(pasta))
+    monkeypatch.setenv('LUZIA_PROVEDOR_TESTE', '1')  # a suíte antiga ainda simula o caminho por API
     # O git dos testes não lê a configuração global nem a do sistema (nome e e-mail reais da máquina).
     (tmp_path / 'gitconfig-vazio').write_text('', encoding='utf-8')
     monkeypatch.setenv('GIT_CONFIG_GLOBAL', str(tmp_path / 'gitconfig-vazio'))

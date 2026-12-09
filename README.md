@@ -2,7 +2,22 @@
 
 Líder técnica de carreira dentro do agente de código, para profissionais técnicos de qualquer senioridade (desenvolvimento, dados, segurança, infraestrutura...) que trabalham a maior parte do dia com um agente de IA. Por enquanto roda no **Claude Code**; o suporte a outros agentes (Codex, Antigravity, Cursor) está nos planos.
 
-A tese: o código que o agente produz e você não domina é **luz refletida**. Quando você explica, decide e defende, a luz passa a ser **própria**. A Luzia captura **centelhas** (conceitos que aparecem no seu trabalho), mostra quanto de cada prisma (skill) da sua meta já é luz própria e guia a conversão do que ainda é refletido. A conversão foi pensada para a espera: enquanto o agente executa uma tarefa longa, você converte uma centelha dessa tarefa ou do painel, em vez de só aguardar.
+**Como ela pensa.** A unidade é a **centelha**: um conceito do seu trabalho para praticar em 5 a 30 min, com um valor fixo em **lúmens (lm)**, mostrado como "vale N lm". Cada centelha está *apagada*, *acesa pelo agente* (o agente aplicou o conceito por você), *em conversão* ou *acesa por você*. **Luz** é só a medida de cada **prisma** (uma habilidade da sua meta): a **luz própria** soma as centelhas acesas por você, e a **luz refletida** soma as acesas pelo agente. **Converter** é fazer uma centelha acesa pelo agente passar a ser acesa por você: você explica, decide e defende.
+
+**Como funciona no dia a dia.** A Luzia lê a sessão com o modelo da própria sessão, em segundo plano. Quando você decidiu ou explicou um conceito, a centelha fica acesa por você, com o porquê e um "Não é minha" para desfazer. Quando o agente aplicou sozinho, a centelha fica acesa pelo agente e, às vezes, vem uma pergunta curta no fim da resposta. Para praticar a fundo, o painel abre uma sessão nova do Claude Code já com `/luzia:converter <título>`.
+
+**Contextos.** Cada emprego, cliente de freela ou estudo é um contexto, com as próprias pastas e os próprios dados. Uma pasta fora de contexto não é acompanhada. Detalhes em [docs/privacidade.md](docs/privacidade.md).
+
+## Como funciona em 4 imagens
+
+| | |
+|:--|:--|
+| ![O tutorial começa pela centelha](docs/imagens/1-tutorial-centelhas.png) | ![Hoje: a trajetória e a próxima centelha](docs/imagens/2-hoje.png) |
+| ![Uma centelha, o porquê dos lúmens e Abrir no Claude Code](docs/imagens/3-centelha.png) | ![Uma centelha sua, com Não é minha](docs/imagens/4-centelha-sua.png) |
+
+## Comandos
+
+`/luzia:hoje` · `/luzia:painel` · `/luzia:centelhas` · `/luzia:acender <prisma>` · `/luzia:converter <título>` · `/luzia:entregas` · `/luzia:dossie` · `/luzia:contexto`. O resto acontece sozinho, pelos hooks. O mapa de cada fluxo e do teste que o cobre está em [docs/fluxos.md](docs/fluxos.md).
 
 ## Rodar
 ```
@@ -19,7 +34,9 @@ claude plugin install luzia@luzia --scope user
 ```
 Sem o sistema de plugins: `python -m luzia.instalar` (com `--hooks` e `--statusline` opcionais). Outros agentes (experimental, ainda não testado; o suporte completo está nos planos): `python -m luzia.instalar --regras`.
 
-Modelo: por padrão a Luzia usa o modelo do agente da sessão (provedor `agente`), sem chave nem SDK; a chave de API é opcional (Ajustes › Modelo). Detalhes em [docs/specs/2026-12-01-modelo-do-agente.md](docs/specs/2026-12-01-modelo-do-agente.md).
+Instalar pelo marketplace no Claude Code: `/plugin marketplace add rayfrance/luzia` e `/plugin install luzia@luzia`.
+
+Modelo: a Luzia usa só o modelo da sua sessão do Claude Code, na sua conta, sem chave de API nem outro provedor. A leitura em segundo plano usa `claude -p`; se o `claude` do terminal ainda não entrou na conta, rode `claude` e `/login` uma vez. Até lá, a leitura fica para o chat.
 
 Regras do jogo: [docs/luzia-ux.md](docs/luzia-ux.md). Mapa do código: [luzia/CONTEXT.md](luzia/CONTEXT.md).
 

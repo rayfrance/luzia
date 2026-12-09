@@ -1,7 +1,7 @@
 """Linha de status da Luzia no rodapé do Claude Code.
 
 Lê o JSON da sessão no stdin e devolve uma linha curta:
-  ✦ Luzia · em foco · 62% do caminho · 3 para converter
+  ✦ Luzia · em foco · 62% do caminho · 3 acesas pelo agente
 Só aparece nos repositórios autorizados; fora deles, não imprime nada.
 """
 
@@ -30,7 +30,7 @@ def linha(dados: dict) -> str:
     except Exception:  # banco ocupado ou plano ilegível: a linha de status nunca quebra
         return '✦ Luzia · em foco (/luzia:hoje)'
     if not plan:
-        return '✦ Luzia · rode /luzia:triagem'
+        return '✦ Luzia · diga "Luzia, vamos começar"'
     try:
         t = jogo.luz(plan, espera_ms=banco.ESPERA_CURTA_MS)
     except Exception:
@@ -38,7 +38,7 @@ def linha(dados: dict) -> str:
     foco_curto = 'em foco' if cfg['modo'] in ('ativo', 'passivo') else 'fora de foco'
     partes = [f"✦ Luzia · {foco_curto} · {t['pct']}% do caminho"]
     if t['n_converter'] > 0:
-        partes.append(f"{t['n_converter']} para converter")
+        partes.append(f"{t['n_converter']} acesas pelo agente")
     return ' · '.join(partes)
 
 

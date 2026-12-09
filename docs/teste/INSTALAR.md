@@ -1,6 +1,6 @@
 # Luzia · Como instalar (teste)
 
-A Luzia é uma mentora de carreira dentro do agente de código. Por enquanto, ela roda no **Claude Code**; o suporte a outros agentes (Codex, Antigravity, Cursor) está nos planos. O código que o agente escreve e você não domina é **luz refletida**. Quando você explica, decide e defende esse código, ele vira **luz própria**. Este guia leva uns 10 minutos.
+A Luzia é uma mentora de carreira dentro do agente de código. Por enquanto, ela roda no **Claude Code**; o suporte a outros agentes (Codex, Antigravity, Cursor) está nos planos. O código que o agente escreve e você não domina fica **acesa pelo agente** (é luz refletida). Quando você explica, decide e defende esse código, a centelha fica **acesa por você** (é luz própria). Este guia leva uns 10 minutos.
 
 ## O que você precisa
 
@@ -22,7 +22,7 @@ Depois, num terminal novo, `python --version` precisa mostrar 3.11 ou mais. Sem 
 No Windows, instale o Python pelo site python.org marcando **Add python.exe to PATH**. Se `python` abrir a Microsoft Store, desligue o atalho em Configurações › Aplicativos › Aliases de execução de aplicativo.
 
 - [ ] git.
-- [ ] Nada mais. A Luzia usa o modelo da sua sessão do Claude Code, sem chave de API. Se preferir que o painel aja sozinho, com o provedor que você escolher, dá para usar uma chave (Anthropic, OpenAI, Google Gemini, NVIDIA, Groq, OpenRouter ou outro compatível; limites e condições mudam, confira no site do provedor). No plano gratuito, o provedor pode usar os dados enviados para treinar os modelos dele; se isso importa para você, use o modelo da sessão, uma chave paga ou ligue o mascaramento (veja "Onde ficam os dados e privacidade").
+- [ ] Nada mais. A Luzia usa só o modelo da sessão do Claude Code, sem chave de API.
 
 ## Instalação
 
@@ -38,28 +38,14 @@ claude plugin marketplace add rayfrance/luzia
 claude plugin install luzia@luzia --scope user
 ```
 
-3. (Opcional, só se for usar uma chave de API) Instale o SDK do provedor dela (só o dele):
-
-| Provedor | Comando |
-|---|---|
-| Google Gemini | `python -m pip install google-genai` |
-| Anthropic | `python -m pip install anthropic` |
-| OpenAI, NVIDIA, Groq, OpenRouter ou outro compatível | `python -m pip install openai` |
-
-Opcional: o `pypdf`, só se for passar o currículo em PDF.
+3. Opcional: o `pypdf`, só se for passar o currículo em PDF.
 
 ```
 python -m pip install pypdf
 ```
 
 4. Reinicie o Claude Code. Ou, dentro de uma sessão, rode `/reload-plugins`.
-5. Abra uma sessão do Claude Code dentro do seu repositório de trabalho e rode:
-
-```
-/luzia:diagnostico
-```
-
-Ele confere Python, pasta de dados, modelo e git. SDK e chave só importam se você escolher um provedor com chave.
+5. Abra uma sessão do Claude Code dentro do seu repositório de trabalho. O diagnóstico roda sozinho nessa abertura e confere Python, pasta de dados, modelo e git.
 
 6. Abra o painel:
 
@@ -67,15 +53,11 @@ Ele confere Python, pasta de dados, modelo e git. SDK e chave só importam se vo
 /luzia:painel
 ```
 
-Ele abre em http://127.0.0.1:8501, já com a sua sessão aberta. O provedor **Seu agente (Claude Code)** já vem escolhido: não precisa colar nada. Se quiser que o painel aja sozinho, em **Ajustes › Modelo** escolha o **Provedor** da sua chave, o **Modelo** (em "Outro…" você digita o nome exato do site do provedor), cole a chave e clique em **Testar** (ele salva e testa, em no máximo 30 s). A chave fica só nesta máquina (na pasta de dados) e nunca passa pelo chat.
+Ele abre em http://127.0.0.1:8501, já com a sua sessão aberta. O painel usa o modelo da sua sessão do Claude Code: não há chave para colar.
 
-7. Faça a triagem:
+7. A triagem começa sozinha na primeira sessão de um contexto. Para refazê-la, use `/luzia:contexto`.
 
-```
-/luzia:triagem
-```
-
-A Luzia faz uma entrevista curta: onde você está, aonde quer chegar, em quanto tempo, qual repositório de trabalho, qual e-mail aparece nos seus commits, currículo e GitHub (opcionais) e se pode ler o histórico do Claude Code e do Codex (só com o seu sim). Depois monta a sua trajetória e pede pelo menos 3 centelhas para cada prisma (costuma levar de 1 a 4 minutos; com o modelo da sessão, o agente abre um subagente para gerar cada resposta, e com o Gemini sobrecarregado a Luzia tenta de novo e usa um modelo reserva sozinha). Se o modelo falhar para algum prisma, ele fica com menos centelhas, e a Luzia avisa em Hoje e na Trajetória e oferece acender mais.
+A Luzia faz uma entrevista curta: onde você está, aonde quer chegar, em quanto tempo, qual repositório de trabalho, qual e-mail aparece nos seus commits, currículo e GitHub (opcionais) e se pode ler o histórico do Claude Code e do Codex (só com o seu sim). Depois monta a sua trajetória e pede pelo menos 3 centelhas para cada prisma (costuma levar de 1 a 4 minutos; o agente abre um subagente para gerar cada resposta). Se o modelo falhar para algum prisma, ele fica com menos centelhas, e a Luzia avisa em Hoje e na Trajetória e oferece acender mais.
 
 8. Volte ao painel. Na primeira vez depois da triagem, ele abre um tutorial curto que mostra cada parte da tela e as ideias da Luzia. Dá para rever quando quiser em **Ajustes › Tutorial**.
 
@@ -101,9 +83,9 @@ Se quiser apagar os dados, apague à mão a pasta `~/.luzia` (no Windows, `C:\Us
 
 ## Onde ficam os dados e privacidade
 
-- Tudo fica em `~/.luzia`: o banco `luzia.db`, a configuração e o `.env` com a sua chave.
+- Tudo fica em `~/.luzia`: o banco `luzia.db` e a configuração.
 - O que sai da máquina:
-  - **Para o modelo da sua sessão do Claude Code** (o padrão, sem chave), com os mesmos termos do Claude Code. Só vão a uma API se você escolher uma chave em Ajustes › Modelo; no plano gratuito de um provedor, ele pode usar esses dados para treinar os modelos dele. O que vai ao modelo:
+  - **Para o modelo da sua sessão do Claude Code** (o padrão, sem chave), com os mesmos termos do Claude Code. O que vai ao modelo:
     - na **triagem**: as suas respostas da entrevista e a autoavaliação (se houver); o currículo (até 6.000 caracteres, se você passar um); do seu GitHub público (se você passar o usuário), a bio, o ano de criação da conta, quantos repositórios públicos você tem, as linguagens e o nome e a descrição de até 8 repositórios recentes; dos seus commits recentes, a data, o assunto, quantos arquivos e linhas mudaram e as áreas (por extensão), nunca o código nem os nomes dos arquivos; e, só se você autorizar o histórico das IAs (recomendado: é o que deixa o plano preciso para o seu trabalho real): do Claude Code, até 40 prompts recentes e até 25 sessões dos últimos 120 dias (título, nome da pasta, data, até 4 trechos de 240 caracteres dos seus prompts, as ferramentas e os comandos de terminal que o agente usou e as áreas dos arquivos editados, por extensão; nunca o código que o agente escreveu, mas, se você colou código num prompt, um trecho dele pode ir), as suas memórias do Claude Code (até 40, 700 caracteres cada) e o texto do seu `CLAUDE.md` global e do `CLAUDE.md`/`AGENTS.md` do repositório de trabalho (até 2.500 caracteres cada, sem as linhas de import); do Codex, os títulos curtos das sessões; os nomes dos plugins instalados; e, se configurado à mão em `entrada.json`, notas do seu vault. Antes do envio, a Luzia troca por [SEGREDO] o que parece chave de API, token, chave privada ou senha, sempre (com ou sem o mascaramento); o PDF do LinkedIn (até 6.000 caracteres) só vai se for configurado à mão em `entrada.json`, com ou sem o histórico;
     - depois (as análises vencidas também rodam sozinhas quando você abre o painel com o modelo configurado): os fatos de cada prisma ou entrega para as análises (inclusive o título de cada entrega, que é o assunto do commit ou o título do PR), as centelhas novas, as propostas de mudança da trajetória (com o motivo e a nota que você escrever), os motivos que você deu ao descartar centelhas e, quando você pede as oportunidades da sessão, os eventos que os hooks guardaram (sem código nem prompt).
   - **Para o GitHub**, se você passar o usuário na triagem: uma consulta à API pública do seu perfil e dos seus repositórios.
@@ -125,9 +107,8 @@ Em painel › Ajustes › Foco:
 - `/luzia:hoje`: ponto de partida.
 - `/luzia:painel`: abre o painel.
 - `/luzia:centelhas`: lista e filtra suas centelhas.
-- `/luzia:converter <id>` e `/luzia:fazer <id>`: iniciam ou continuam uma conversão.
-- `/luzia:confirmar <id>`: o seu sim.
-- `/luzia:trajetoria`, `/luzia:entregas`, `/luzia:acender <prisma>`, `/luzia:dossie`, `/luzia:configurar`, `/luzia:diagnostico`.
+- `/luzia:converter <título>`: inicia ou continua uma conversão.
+- `/luzia:entregas`, `/luzia:acender <prisma>`, `/luzia:dossie`, `/luzia:contexto`.
 
 ## Se algo der errado
 
@@ -136,11 +117,9 @@ Em painel › Ajustes › Foco:
 | "Luzia desligada" no painel | Rode `/luzia:painel` de novo. |
 | Porta 8501 ocupada | Feche o outro painel aberto. |
 | "A Luzia precisa do modelo da sua sessão para seguir" | É normal: o agente gera a resposta com um subagente e segue sozinho. Se ele parar no meio, peça ao agente para retomar os pedidos pendentes da Luzia (ele roda `pendentes` e segue de onde parou; o pedido vale por 24 h). |
-| "chave sem permissão ou inválida" na triagem ou no Testar (só com chave) | Defina a chave em Ajustes › Modelo e clique em Testar. |
-| "Triagem não rodou", seguido de "o Gemini está sobrecarregado agora" (ou "o provedor … está sobrecarregado") | É do lado do provedor. Com o Gemini, a Luzia já tenta de novo e usa um modelo reserva; espere alguns minutos e rode o comando de novo, ou troque de modelo em Ajustes › Modelo. |
-| "cota esgotada no momento" | O plano da sua chave (comum no gratuito) atingiu o limite. Espere um pouco ou escolha outro modelo ou provedor em Ajustes › Modelo. |
-| Os hooks não disparam | Você está fora do repositório autorizado (rode `/luzia:configurar` para mudar) ou o modo é Fora de foco. |
+| "Triagem não rodou", seguido de "o provedor … está sobrecarregado" | É do lado do provedor. Espere alguns minutos e rode o comando de novo. |
+| Os hooks não disparam | Você está fora da pasta incluída num contexto (rode `/luzia:contexto` para incluí-la) ou o modo é Fora de foco. |
 | `python` não encontrado | Instale o Python 3.11+ e reabra o terminal. |
-| "Nenhuma entrega encontrada" em Entregas | Rode `/luzia:entregas` e confira o e-mail dos commits com `/luzia:identidade`. |
+| "Nenhuma entrega encontrada" em Entregas | Rode `/luzia:entregas` e confira o e-mail dos commits na triagem (`/luzia:contexto` refaz a triagem). |
 
 Não resolveu? Mande a mensagem de erro para a Rayane, sem chaves nem dados pessoais.

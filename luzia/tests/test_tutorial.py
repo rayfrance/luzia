@@ -40,7 +40,7 @@ def test_painel_tem_o_tutorial_acessivel_e_o_botao_de_rever():
     assert 'id="tutorial" role="dialog" aria-modal="true" aria-labelledby="tt-titulo"' in html
     lista = js.split('const PASSOS_TUTORIAL', 1)[1].split('let tutorial = null', 1)[0]
     passos = re.findall(r"\{ titulo: '([^']+)'", lista)
-    assert 6 <= len(passos) <= 9, passos
+    assert 6 <= len(passos) <= 10, passos
     assert 'data-tutorial="1"' in js and 'Rever o tutorial' in js  # Ajustes
     assert "ev.key === 'Escape'" in js and "'ArrowRight'" in js and "'ArrowLeft'" in js
     assert "api('/api/tutorial', { visto: true })" in js and '!E.tutorial_visto' in js

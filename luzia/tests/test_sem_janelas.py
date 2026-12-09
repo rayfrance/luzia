@@ -65,7 +65,7 @@ def test_estado_do_painel_nao_roda_git_a_cada_consulta(privado, monkeypatch):
 def test_comandos_em_portugues_e_apelidos_antigos_aceitos():
     """Os comandos do plugin têm nomes em português; os nomes em inglês de antes continuam aceitos pela CLI."""
     nomes = {p.stem for p in (PACOTE / 'commands').glob('*.md')}
-    assert {'painel', 'triagem', 'sessao'} <= nomes
+    assert nomes == {'hoje', 'painel', 'centelhas', 'acender', 'converter', 'entregas', 'dossie', 'contexto'}  # o catálogo da 0.6
     assert not nomes & {'career-map', 'triage', 'next-level', 'feedback-progress', 'feedback-skills-opportunities'}
     assert cli.APELIDOS == {'career-map': 'painel', 'triage': 'triagem', 'feedback-skills-opportunities': 'sessao',
                             'feedback-progress': 'entregas', 'next-level': 'trajetoria'}

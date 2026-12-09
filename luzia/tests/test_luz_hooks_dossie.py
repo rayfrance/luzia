@@ -184,8 +184,9 @@ def test_observer_prompt_grava_luz_propria(privado, plan, capsys):
     observer.ao_enviar_prompt(evento, cfg)
     assert [(r['luz'], r['fonte']) for r in _consulta('SELECT * FROM lumen')] == [('propria', 'prompt')]
     assert _consulta('SELECT ferramenta FROM sessao_evento')[0]['ferramenta'] == 'prompt'
-    saida = json.loads(capsys.readouterr().out)['hookSpecificOutput']['additionalContext']
-    assert 'você dirigiu Aggregate' in saida
+    saida = json.loads(capsys.readouterr().out)
+    assert 'A centelha Aggregate foi acesa por você' in saida['systemMessage']  # a pessoa vê o aviso, não só o modelo
+    assert 'DIRIGIU "Aggregate"' in saida['hookSpecificOutput']['additionalContext']
 
 
 def test_observer_repetido_na_sessao_nao_repete_o_aviso(privado, plan, capsys):

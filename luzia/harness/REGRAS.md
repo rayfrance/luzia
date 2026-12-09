@@ -31,8 +31,8 @@ Para receber o bloco com o caminho certo desta máquina: `python lz.py instalar 
   - Depois de **editar arquivos**: `LUZIA foco --arquivos <caminhos editados> --cwd '<pasta do projeto>'`. A Luzia lê só o `git diff` desses caminhos e não guarda código.
   - No **começo de um pedido** da pessoa que cite um conceito: grave o texto do pedido num arquivo temporário e rode `LUZIA foco --prompt-arquivo <arquivo> --cwd '<pasta do projeto>'`; apague o arquivo em seguida. O texto não é guardado.
   - Opcional: `--sessao <id>` (sem ele, vale um id por pasta e por dia).
-  - Regras (as mesmas do hook): se você aplicou o conceito, a centelha vira luz refletida; se a pessoa o citou no pedido, vira luz própria. Cada centelha muda de luz uma vez, sem teto diário. Cartão só no foco `ativo` ("Em foco"). Se a saída trouxer uma centelha em luz refletida, mostre no fim da resposta e ofereça "Converter agora" e "Depois". Se não trouxer nada novo, não comente.
-- Luz própria: só rode `LUZIA confirmar <id>` com o **sim explícito** da pessoa, depois de nota 3 ou 4.
+  - Regras (as mesmas do hook): se você aplicou o conceito, a centelha fica acesa pelo agente; se a pessoa o dirigiu no pedido, ela fica acesa pela pessoa. Cada centelha muda de estado uma vez, sem teto diário. Cartão só no foco `ativo` ("Em foco"). Se a saída trouxer uma centelha acesa pelo agente, mostre no fim da resposta e ofereça "Converter agora" e "Depois". Se não trouxer nada novo, não comente.
+- Centelha acesa pela pessoa: só rode `LUZIA confirmar <id>` com o **sim explícito** da pessoa, depois de nota 3 ou 4.
 - Painel local: `LUZIA painel` (`http://127.0.0.1:8501`). Aberto por esse comando, o painel já entra com a sessão da pessoa (link de uso único no navegador, sessão de 30 dias); aberto direto no navegador sem sessão, ele pede para abrir pelo agente. Se a saída trouxer um link porque o navegador não abriu, mostre-o uma vez como veio (vale 2 minutos, uma vez só). Os dados reais (empresa, colegas, tickets) aparecem para ela no painel e no chat, mas nunca em arquivo versionado.
 ```
 

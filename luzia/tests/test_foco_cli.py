@@ -67,7 +67,7 @@ def _editar(repo, conteudo='class Pedido : Aggregate { }\n'):
 def test_foco_arquivos_reconhece_luz_refletida_e_oferece_converter(privado, repo, monkeypatch):
     _editar(repo)
     saida = rodar(monkeypatch, 'foco', '--arquivos', 'Pedido.cs', '--cwd', repo, '--sessao', 's1')
-    assert re.search(r'✦ Centelha da sessão · DDD · Aggregate · \d+ lm para converter', saida), saida
+    assert re.search(r'✦ Luzia · centelha da sessão: "Aggregate" \(DDD\) · acesa pelo agente · vale \d+ lm', saida), saida
     bts = botoes_de(saida)
     assert [b['rotulo'] for b in bts] == ['Converter agora', 'Ver centelhas para converter', 'Ver trajetória']
     assert re.fullmatch(r'fazer \w+ --onde aqui', bts[0]['rodar']) and bts[1]['rodar'] == 'centelhas --estado converter'
@@ -93,8 +93,8 @@ def test_foco_prompt_reconhece_luz_propria(privado, repo, monkeypatch, tmp_path)
     prompt = tmp_path / 'prompt.txt'
     prompt.write_text('modele o Aggregate de pedido separando o subdomínio', encoding='utf-8')
     saida = rodar(monkeypatch, 'foco', '--prompt-arquivo', prompt, '--cwd', repo, '--sessao', 's2')
-    assert f'DIRIGIU "Aggregate" ({DDD})' in saida and 'virou luz própria' in saida
-    assert re.search(r'Luzia · DDD: você dirigiu Aggregate · \+\d+ lm de luz própria', saida), saida
+    assert f'DIRIGIU "Aggregate" ({DDD})' in saida and 'foi acesa por você' in saida
+    assert re.search(r'✦ A centelha Aggregate foi acesa por você · \+\d+ lm na sua luz própria', saida), saida
     linhas = _consulta('SELECT * FROM lumen')
     assert [(r['luz'], r['fonte']) for r in linhas] == [('propria', 'prompt')]
     assert [r['estado'] for r in _consulta("SELECT estado FROM avanco WHERE origem = 'chat'")] == ['propria']
@@ -124,7 +124,7 @@ def test_foco_sem_sessao_usa_um_id_diario_por_pasta(privado, repo, monkeypatch):
 def test_foco_arquivo_novo_sem_commit_tambem_e_lido_pelo_git_diff(privado, repo, monkeypatch):
     (repo / 'Novo.cs').write_text('class Novo : Aggregate { }\n', encoding='utf-8')
     saida = rodar(monkeypatch, 'foco', '--arquivos', 'Novo.cs', '--cwd', repo, '--sessao', 's8')
-    assert 'Centelha da sessão' in saida
+    assert 'centelha da sessão' in saida
 
 
 def test_foco_em_silencio_registra_sem_mostrar_cartao(privado, repo, monkeypatch):
@@ -173,7 +173,7 @@ def test_botao_do_foco_leva_a_conversao_ate_a_luz_propria(privado, repo, monkeyp
     avaliada = rodar(monkeypatch, 'registrar', cid, '--nota', '4', '--resumo', 'separei o agregado')
     assert 'a Luzia confirmou seu entendimento' in avaliada and botoes_de(avaliada)[0]['rodar'] == f'confirmar {cid}'
     confirmada = rodar(monkeypatch, 'confirmar', cid)
-    assert re.match(r'✦ \*\*\+\d+ lm de luz própria\*\* · DDD 0% → \d+%', confirmada), confirmada
+    assert re.match(r'✦ \*\*\+\d+ lm na sua luz própria\*\* · DDD 0% → \d+%', confirmada), confirmada
     rodadas = [(r['luz'], r['fonte']) for r in _consulta('SELECT * FROM lumen ORDER BY id')]
     assert rodadas == [('refletida', 'agente'), ('propria', 'conversao')]  # a luz refletida virou própria, sem duplicar
     assert _consulta('SELECT estado FROM avanco WHERE id = ?', cid)[0]['estado'] == 'propria'
@@ -186,4 +186,4 @@ def test_foco_roda_como_a_cli_real(privado, repo):
                        cwd=CODE, capture_output=True, env={**os.environ, 'LUZIA_PRIVATE': str(privado)})
     saida = r.stdout.decode('utf-8')
     assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')
-    assert 'Centelha da sessão' in saida and 'LUZIA_BOTOES=' in saida
+    assert 'centelha da sessão' in saida and 'LUZIA_BOTOES=' in saida

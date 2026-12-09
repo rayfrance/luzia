@@ -209,7 +209,7 @@ def test_instalador_apaga_comandos_que_sairam_da_luzia(privado, tmp_path, monkey
     vizinho.mkdir()
     (vizinho / 'senha.md').write_text('de outro plugin', encoding='utf-8')
     instalar.comandos()
-    assert not (destino / 'senha.md').exists() and (destino / 'acesso.md').exists()
+    assert not (destino / 'senha.md').exists() and (destino / 'hoje.md').exists()
     assert (destino / 'anotacao.txt').exists() and (vizinho / 'senha.md').exists()
 
 

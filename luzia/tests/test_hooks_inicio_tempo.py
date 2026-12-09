@@ -26,7 +26,7 @@ def _inicio(privado, modo='ativo', cwd=None):
 
 def _contexto(capsys) -> str:
     saida = capsys.readouterr().out
-    return json.loads(saida)['hookSpecificOutput']['additionalContext'] if saida.strip() else ''
+    return json.loads(saida).get('hookSpecificOutput', {}).get('additionalContext', '') if saida.strip() else ''
 
 
 def test_so_apagadas_pede_a_linha_para_acender(privado, plan, capsys):

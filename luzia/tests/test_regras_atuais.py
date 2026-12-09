@@ -233,7 +233,7 @@ def test_hoje_sem_comando_cru_na_parte_visivel(apagadas, monkeypatch):
 def test_entendimento_confirmado_vira_o_primeiro_botao_de_hoje(plan, apagadas, monkeypatch):
     _confirmada(plan, apagadas[0], nota=4)
     b = botoes_de(rodar(monkeypatch, 'hoje'))
-    assert b[0]['rodar'] == f'confirmar {apagadas[0]}' and b[0]['rotulo'] == 'Acender luz própria'
+    assert b[0]['rodar'] == f'confirmar {apagadas[0]}' and b[0]['rotulo'] == 'Sim, é minha'
 
 
 def test_depois_do_sim_o_primeiro_botao_converte_a_proxima_luz_refletida(plan, apagadas, monkeypatch):
@@ -298,7 +298,7 @@ def test_registrar_nota_3_oferece_acender_a_luz_propria(plan, apagadas, monkeypa
     rodar(monkeypatch, 'fazer', apagadas[0])
     s = rodar(monkeypatch, 'registrar', apagadas[0], '--nota', '3', '--resumo', 'teste')
     assert 'a Luzia confirmou seu entendimento' in s
-    assert botoes_de(s)[0]['rotulo'] == 'Acender luz própria'
+    assert botoes_de(s)[0]['rotulo'] == 'Sim, é minha'
 
 
 def test_descartar_oferece_desfazer(plan, apagadas, monkeypatch):
@@ -310,7 +310,7 @@ def test_descartar_luz_propria_nao_muda_nada(plan, apagadas, monkeypatch):
     _confirmada(plan, apagadas[0], nota=4)
     jogo.confirmar(apagadas[0], plan)
     s = rodar(monkeypatch, 'descartar', apagadas[0])
-    assert 'já é luz própria' in s and _centelhas()[apagadas[0]]['estado'] == 'propria'
+    assert 'já é sua' in s and _centelhas()[apagadas[0]]['estado'] == 'propria'
 
 
 def test_restaurar_volta_ao_estado_de_antes(plan, apagadas, monkeypatch):
@@ -320,7 +320,7 @@ def test_restaurar_volta_ao_estado_de_antes(plan, apagadas, monkeypatch):
     con.close()
     rodar(monkeypatch, 'descartar', apagadas[0])
     s = rodar(monkeypatch, 'restaurar', apagadas[0])
-    assert 'voltou para luz refletida' in s and _centelhas()[apagadas[0]]['estado'] == 'refletida'
+    assert 'voltou para acesa pelo agente' in s and _centelhas()[apagadas[0]]['estado'] == 'refletida'
 
 
 # ------------------------------------------------------------------ lote 3 · instalador num HOME falso

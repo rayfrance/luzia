@@ -8,7 +8,8 @@
     {
       "name": "luzia",
       "source": "./luzia",
-      "description": "Líder técnica de carreira dentro do agente: centelhas, luz própria e refletida, trajetória por prismas (skills) e propriedade das entregas."
+      "description": "Mentora de carreira dentro do Claude Code: separa o que é seu do que o agente fez, por contexto de trabalho, com o modelo da própria sessão.",
+      "version": "0.6.0"
     }
   ]
 }
