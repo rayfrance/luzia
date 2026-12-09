@@ -140,14 +140,14 @@ def test_centelhas_filtros_e_padrao_para_converter(privado, monkeypatch):
     padrao = rodar(monkeypatch, 'centelhas')  # padrão: converter (refletida + convertendo); apagadas ficam de fora
     v = visivel(padrao)
     assert 'Centelhas · para converter · 1' in v
-    assert 'Modelar um agregado de exemplo' in v and 'Luz refletida' in v
-    assert 'Escrever um teste de unidade guiado' not in v and 'Por acender' not in v
+    assert 'Modelar um agregado de exemplo' in v and 'Acesa pelo agente' in v and 'Luz refletida' not in v
+    assert 'Escrever um teste de unidade guiado' not in v and 'Apagada' not in v and not re.search(r'#[0-9a-f]{4,}', v)
     assert tem_rodape_botoes(padrao)
 
     s_apagada = visivel(rodar(monkeypatch, 'avancos', '--estado', 'apagada', '--prisma', DDD))
     assert 'Modelar um agregado de exemplo' not in s_apagada and 'Nada com esses filtros' in s_apagada
     s_apagada = visivel(rodar(monkeypatch, 'acoes', '--estado', 'apagada'))
-    assert 'Por acender' in s_apagada and 'Escrever um teste de unidade guiado' in s_apagada
+    assert 'Apagada' in s_apagada and 'Escrever um teste de unidade guiado' in s_apagada
 
     s_testes = visivel(rodar(monkeypatch, 'avancos', '--estado', 'todas', '--prisma', TESTES, '--tipo', 'praticar'))
     assert 'Escrever um teste de unidade guiado' in s_testes and 'Modelar um agregado de exemplo' not in s_testes
@@ -167,11 +167,12 @@ def test_centelhas_duas_linhas_e_resumo_do_resto(privado, monkeypatch):
                                        'duracao_min': 5, 'valor_lm': 20, 'estado': 'refletida', 'origem': 'chat'})
     v = visivel(rodar(monkeypatch, 'centelhas')).splitlines()
     assert v[0] == '## Luzia · Centelhas · para converter · 5'
-    titulos = [l for l in v if l.startswith('◑ Luz refletida · **')]
-    detalhes = [l for l in v if l.startswith('  ') and ' lm · #' in l]
+    titulos = [l for l in v if l.startswith('◑ Acesa pelo agente · **')]
+    detalhes = [l for l in v if l.startswith('  ') and ' lm' in l]
     assert len(titulos) == 3 and len(detalhes) == 3
-    assert re.fullmatch(r'  \w+ · .+ · \d+ lm · #\w+', detalhes[0]), detalhes[0]
-    assert '◑ mais 2 com luz refletida' in v
+    assert re.fullmatch(r'  \w+ · .+ · \d+ lm', detalhes[0]), detalhes[0]
+    assert not any(re.search(r'#[0-9a-f]{4,}', l) for l in v)  # nenhum código na tela
+    assert '◑ mais 2 acesas pelo agente' in v
 
 
 # ------------------------------------------------------------------ barra de luz, hoje, trajetória
@@ -225,10 +226,10 @@ def test_hoje_mostra_a_centelha_que_mais_vale_converter(privado, monkeypatch):
     linhas = [l for l in v.splitlines() if 'menos de 3 centelhas na meta' not in l]  # o lembrete de meta curta é opcional
     assert linhas[0] == '## Luzia · Hoje'
     assert re.fullmatch(r'Júnior 3 → Plena  [█▓▒░]{12}  \d+% do caminho', linhas[1]), linhas[1]
-    assert re.fullmatch(r'3 centelhas para converter · \d+ lm', linhas[2]), linhas[2]
+    assert re.fullmatch(r'3 centelhas para converter · valem \d+ lm', linhas[2]), linhas[2]
     assert linhas[3] == '' and linhas[4].startswith('◐ **') and jogo._um(c)['titulo'] in linhas[4]
     assert re.fullmatch(r'  Apareceu em .+ · \w+ · \d+ min · \+\d+ lm|  Da .+ · \w+ · \d+ min · \+\d+ lm', linhas[5]), linhas[5]
-    assert sum(1 for l in linhas if l.startswith('◑ Luz refletida · **')) == 2  # até 2 outras
+    assert sum(1 for l in linhas if l.startswith('◑ Acesa pelo agente · **')) == 2  # até 2 outras
     assert 'Perto de subir' not in v and 'pronto para subir' not in v and 'nível' not in v.lower()
     bts = botoes_de(s)
     assert bts[0]['rodar'] == f'fazer {c}' and bts[0]['rotulo'].startswith('Continuar: ')
@@ -237,7 +238,7 @@ def test_hoje_mostra_a_centelha_que_mais_vale_converter(privado, monkeypatch):
 
 def test_hoje_sem_nada_para_converter_oferece_acender(privado, monkeypatch):
     s = rodar(monkeypatch, 'hoje')
-    assert '0 centelhas para converter · 0 lm' in visivel(s) and 'Nada para converter agora' in visivel(s)
+    assert '0 centelhas para converter · valem 0 lm' in visivel(s) and 'Nada para converter agora' in visivel(s)
     assert tem_rodape_botoes(s)
 
 
@@ -275,7 +276,7 @@ def test_registrar_nota_4_confirma_e_oferece_acender_luz_propria(privado, monkey
     assert linhas[0] == '◐ Nota 4 de 4 · a Luzia confirmou seu entendimento'
     assert 'Falta o seu sim' in visivel(s)
     primeiro = botoes_de(s)[0]
-    assert primeiro['rotulo'] == 'Acender luz própria' and primeiro['rodar'] == f'confirmar {f1}'
+    assert primeiro['rotulo'] == 'Sim, é minha' and primeiro['rodar'] == f'confirmar {f1}'
     f = jogo._um(f1)
     assert f['estado'] == 'convertendo' and f['confirmada_em']  # ainda não é luz própria: falta o sim
     assert jogo.livro() == []
@@ -292,7 +293,7 @@ def test_confirmar_vira_luz_propria_e_mostra_o_ganho(privado, monkeypatch):
     v = visivel(s)
     abertura = v.splitlines()[0]
     pct = jogo.luz(plan)['por_prisma'][antes['skill_plano']]['pct']
-    assert abertura == f"✦ **+{antes['valor_lm']} lm de luz própria** · DDD 0% → {pct}%", abertura
+    assert abertura == f"✦ **+{antes['valor_lm']} lm na sua luz própria** · DDD 0% → {pct}%", abertura
     assert pct > 0 and antes['titulo'] in v and 'Parabéns' not in v
     assert re.search(r'Júnior 3 → Plena  [█▓▒░]{12}  \d+% do caminho', v)
     f = jogo._um(f1)
@@ -329,7 +330,7 @@ def test_converter_e_apelido_de_fazer(privado, monkeypatch):
     ids = _apagadas(plan)
     s = rodar(monkeypatch, 'converter', ids[0])
     v = visivel(s)
-    assert v.startswith('## Luzia · Convertendo `#') and 'ROTEIRO PARA O AGENTE' in v and 'registrar' in v and 'confirmar' in v
+    assert v.startswith(f"## Luzia · Convertendo **{jogo._um(ids[0])['titulo']}**") and 'ROTEIRO PARA O AGENTE' in v and 'registrar' in v and 'confirmar' in v
     assert jogo._um(ids[0])['estado'] == 'convertendo' and tem_rodape_botoes(s)
     _forcar_estado(ids[1], 'refletida')
     rodar(monkeypatch, 'fazer', ids[1])
@@ -466,7 +467,7 @@ def test_vocabulario_sem_termos_antigos(privado, monkeypatch):
 
     # o aviso do observador e a linha de status falam a mesma língua
     cartao = observer.cartao_refletida(DDD, 'Como isolar o domínio?', 'ab12', 30)
-    assert '✦ Centelha da sessão · DDD · Como isolar o domínio? · 30 lm para converter' in cartao
+    assert '✦ Luzia · centelha da sessão: "Como isolar o domínio?" (DDD) · acesa pelo agente · vale 30 lm · /luzia:converter Como isolar o domínio?' in cartao
     assert 'Prisma Domain' not in cartao and RE_TERMOS_ANTIGOS.search(cartao) is None
 
     linha_st = statusline.linha({'workspace': {'current_dir': str(privado)}})
@@ -591,7 +592,7 @@ def test_toda_leitura_impressa_tem_base_modelo_e_data(privado, monkeypatch):
     assert 'base: 2 commits, 4 arquivos, 90 linhas, 1 prisma' in linha, linha
     assert '— Análise da Luzia, 11 nov' in linha and 'gemini/teste' in linha, linha
     v = visivel(rodar(monkeypatch, 'entregas'))  # a lista: uma linha por entrega, a análise só no detalhe
-    assert f'**#{eid} Separa agregado de agendamento** · ' in v and 'Entrega focada no domínio.' not in v
+    assert '**Separa agregado de agendamento** · ' in v and f'#{eid}' not in v and 'Entrega focada no domínio.' not in v
     v = visivel(rodar(monkeypatch, 'trajetoria'))  # prisma sem análise: diz por quê, nunca fica vazio
     assert 'Sem análise: falta configurar o modelo' in v
 
@@ -784,11 +785,11 @@ def test_nota_fora_de_0_a_4_nao_registra_nada(privado, monkeypatch, nota):
 
 
 def test_registrar_id_inexistente_e_comandos_sem_id(privado, monkeypatch):
-    assert 'Centelha zzzz não encontrada. Os ids aparecem em /luzia:centelhas e no painel (aba Centelhas).' in rodar(
+    assert 'Nenhuma centelha com "zzzz" no título. Veja os títulos em /luzia:centelhas ou no painel.' in rodar(
         monkeypatch, 'registrar', 'zzzz', '--nota', '3', '--resumo', 'x')
     for cmd in ('converter', 'descartar', 'restaurar', 'enviar'):
         s = rodar(monkeypatch, cmd)
-        assert f'Use: {cmd} <id>' in s and 'Centelha  não' not in s, cmd
+        assert f'Use: {cmd} <título da centelha>' in s and 'Centelha  não' not in s and '<id>' not in s, cmd
 
 
 def test_nota_baixa_diz_o_que_falta_pela_rubrica(privado, monkeypatch):

@@ -8,9 +8,20 @@ import os
 import time
 from pathlib import Path
 
-from luzia import privacy, triage
+import pytest
+
+from luzia import contextos, privacy, triage
 
 CHAVE = 'sk-' + 'a' * 30
+
+
+@pytest.fixture(autouse=True)
+def _autorizar_projeto(tmp_path, monkeypatch):
+    priv = tmp_path / 'private'
+    priv.mkdir(exist_ok=True)
+    (priv / 'observer.json').write_text(json.dumps({'modo': 'ativo', 'autorizados': ['/trabalho/api']}), encoding='utf-8')
+    monkeypatch.setenv('LUZIA_PRIVATE', str(priv))
+    monkeypatch.delenv('LUZIA_FORA', raising=False)
 
 
 def _sessao(pasta: Path, nome: str, linhas: list[dict], idade_dias: float = 1) -> Path:
@@ -24,7 +35,7 @@ def _sessao(pasta: Path, nome: str, linhas: list[dict], idade_dias: float = 1) -
 
 def _home(tmp_path: Path) -> Path:
     home = tmp_path / 'home'
-    proj = home / '.claude' / 'projects' / 'C--trabalho-api'
+    proj = home / '.claude' / 'projects' / contextos.pasta_codificada('/trabalho/api')
     _sessao(proj, 'recente', [
         {'type': 'custom-title', 'customTitle': 'Pipeline de churn'},
         {'type': 'user', 'cwd': '/trabalho/api', 'timestamp': '2026-11-20T10:00:00Z',

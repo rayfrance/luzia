@@ -64,13 +64,13 @@ def barrar_hook(bruto: bytes) -> bool:
     # As mesmas saídas antecipadas do observador, sem importar o banco: fora de foco só a fila do painel (prompt) age,
     # e um Bash que não é `git commit` não tem o que reconhecer.
     nome = evento.get('hook_event_name')
-    if nome == 'UserPromptSubmit':
+    if nome in ('UserPromptSubmit', 'Stop', 'PreCompact', 'SessionEnd'):  # a fila e a leitura da sessão valem em qualquer modo
         return False
     if cfg.get('modo', 'ativo') == 'sob_demanda':
         return True
     if nome == 'SessionStart':
         return False
-    if evento.get('tool_name') == 'Bash':
+    if nome == 'PostToolUse' and evento.get('tool_name') == 'Bash':
         ti = evento.get('tool_input') or {}
         cmd = ti.get('command', '') if isinstance(ti, dict) else None
         return isinstance(cmd, str) and 'git commit' not in cmd

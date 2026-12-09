@@ -26,11 +26,11 @@ const I = {
 const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ''}</svg>`;
 
 const TELAS = [['hoje', 'Hoje'], ['trajetoria', 'Trajetória'], ['centelhas', 'Centelhas'], ['entregas', 'Entregas'], ['ajustes', 'Ajustes']];
-const ROTULO = { propria: 'Luz própria', convertendo: 'Convertendo', refletida: 'Luz refletida', apagada: 'Por acender', descartada: 'Descartada' };
-const CURTO = { propria: 'própria', convertendo: 'convertendo', refletida: 'refletida', apagada: 'por acender', descartada: 'descartada' };
+const ROTULO = { propria: 'Acesa por você', convertendo: 'Em conversão', refletida: 'Acesa pelo agente', apagada: 'Apagada', descartada: 'Descartada' };
+const CURTO = { propria: 'acesa por você', convertendo: 'em conversão', refletida: 'acesa pelo agente', apagada: 'apagada', descartada: 'descartada' };
 const ORDEM = { convertendo: 0, refletida: 1, apagada: 2, propria: 3, descartada: 4 };
 const ORIGEM = { triagem: 'da triagem', chat: 'do chat', sessao: 'do chat', lampejo: 'do chat', acender: 'acesa por você', entrega: 'da entrega', pedido: 'do pedido' };
-const SEGMENTOS = [['converter', 'Para converter'], ['propria', 'Próprias'], ['apagada', 'Por acender'], ['todas', 'Todas']];
+const SEGMENTOS = [['converter', 'Acesas pelo agente'], ['propria', 'Acesas por você'], ['apagada', 'Apagadas'], ['todas', 'Todas']];
 const TIPOS = ['praticar', 'explicar', 'estudar', 'explorar'];
 // [ícone, nome curto, descrição, dica do selo]
 const MODOS = {
@@ -159,28 +159,27 @@ function oportunidadesTxt(t) {
   if (!n) return '';
   const falta = rumoAoAlvo(t).find((x) => x.estado === 'apagada')?.lm || 0;
   const fim = lm > falta ? ': mais do que falta para o alvo, para você escolher.' : '.';
-  return `<p class="discreto" style="margin-top:8px">${plural(n, 'centelha', 'centelhas')} por acender ${n === 1 ? 'soma' : 'somam'} ${lm} lm de oportunidades${fim}</p>`;
+  return `<p class="discreto" style="margin-top:8px">${plural(n, 'centelha', 'centelhas')} apagada${n === 1 ? '' : 's'} ${n === 1 ? 'soma' : 'somam'} ${lm} lm de oportunidades${fim}</p>`;
 }
-const ariaPrisma = (p) => `${p.nome}: ${p.contado ?? p.propria} de ${p.alvo_lm ?? p.tot} lúmens do alvo em luz própria, ${p.refletida} refletidos para converter`;
+const ariaPrisma = (p) => `${p.nome}: ${p.contado ?? p.propria} de ${p.alvo_lm ?? p.tot} lm do alvo. Luz própria refletida ${p.refletida} lm`;
 // composição: do que já foi coletado (própria + refletida + convertendo), quanto é luz própria; apagadas ficam de fora
-const composicao = (p) => (p && p.coletada ? `${p.luz_pct}% da luz coletada é sua` : '');
+const composicao = (p) => (p && p.coletada ? `${p.luz_pct}% da luz coletada é própria` : '');
 const refAlvo = (p) => (p && p.alvo_lm ? Math.round((100 * (p.refletida || 0)) / p.alvo_lm) : 0);
 const tri = (p, g = false) => `<span class="tri ${g ? 'g' : ''}" aria-hidden="true" style="--p:${p.pct || 0};--r:${Math.min(100, (p.pct || 0) + refAlvo(p))};filter:${p.pct ? `drop-shadow(0 0 ${6 + Math.round(p.pct / 8)}px rgba(240,138,60,.5))` : 'none'}"><span></span></span>`;
 function resumoPrisma(p) {
   if (p.na_meta) return `Alvo alcançado${p.coletada ? ` · ${composicao(p)}` : ''}`;
   if (!p.n) return 'Nenhuma centelha ainda';
-  return [p.n_converter ? `${p.n_converter} para converter · ${p.refletida} lm` : '', p.n_apagada ? plural(p.n_apagada, 'oportunidade') : '']
+  return [p.n_converter ? `${plural(p.n_converter, 'acesa pelo agente', 'acesas pelo agente')} · ${p.refletida} lm` : '', p.n_apagada ? plural(p.n_apagada, 'oportunidade') : '']
     .filter(Boolean).join(' · ') || `${suas(p)}`;
 }
 // avanço depois de converter: luz própria até o alvo fixo (acender não muda o alvo, então nada aqui baixa)
 const pctDepois = (p, c) => (p && p.alvo_lm ? Math.round((100 * Math.min(p.alvo_lm, p.propria + (c.estado === 'propria' ? 0 : c.lm))) / p.alvo_lm) : 0);
 const origemTxt = (c) => (c.entrega_id ? 'da entrega' : ORIGEM[String(c.origem || '').toLowerCase()] || '');
 const rotuloEstado = (c) => (c.estado === 'convertendo' && c.confirmada ? 'Convertendo · confirmada' : ROTULO[c.estado] || c.estado);
-function rotuloAcao(c) {
-  if (c.na_fila && c.estado !== 'propria') return `Na fila do ${nomeAgente()}`;
-  if (c.estado === 'convertendo') return `Continuar no ${nomeAgente()}`;
-  if (c.estado === 'refletida') return 'Converter com a Luzia';
-  return `Acender no ${nomeAgente()}`;
+function rotuloAcao(c) {  // o botão principal abre uma sessão nova do Claude Code com /luzia:converter <título>
+  if (c.estado === 'convertendo') return 'Continuar no Claude Code';
+  if (c.estado === 'refletida') return 'Converter no Claude Code';
+  return 'Abrir no Claude Code';
 }
 
 // Cartão de centelha (tela Centelhas): estado e origem, título, onde apareceu, tipo · prisma · min e lúmens.
@@ -195,7 +194,7 @@ function cartaoCentelha(c) {
   </button>`;
 }
 
-// Cartão curto (Hoje · Luz refletida para converter).
+// Cartão curto (Hoje · centelhas acesas pelo agente).
 function cartaoConverter(c) {
   return `<button class="centelha ${esc(c.estado)}" data-centelha="${esc(c.id)}">
     <span class="topo"><span class="cor-${esc(c.estado)}">${orbe(c.estado)}${curto(c.prisma)}</span><b>${c.lm} lm</b></span>
@@ -278,7 +277,7 @@ function linhaTrajetoria() {
   const c = E.carreira || {};
   const t = E.luz || {};
   return `<div class="linha-traj">
-    <button data-ir="trajetoria" aria-label="${esc(`${c.de || 'Hoje'} para ${c.para || 'a meta'}: ${t.pct || 0}% do caminho em luz própria, ${t.refletida || 0} lúmens refletidos para converter. Ver trajetória.`)}">
+    <button data-ir="trajetoria" aria-label="${esc(`${c.de || 'Hoje'} para ${c.para || 'a meta'}: ${t.pct || 0}% do caminho: luz própria ${t.contado || 0} lm, refletida ${t.refletida || 0} lm. Ver trajetória.`)}">
       <span class="rot">${esc(c.de || 'Hoje')} → ${esc(c.para || 'Meta')}</span>${segsTotal('fina')}<b>${t.pct || 0}% do caminho</b>
     </button>${seloFoco()}</div>`;
 }
@@ -295,7 +294,7 @@ function avisoConfirmada() {
   if (!c) return '';
   return `<div class="aviso confirmada" role="status">${orbe('convertendo')}
     <span class="txt"><b>A Luzia confirmou seu entendimento</b><span>${esc(c.titulo)} · ${curto(c.prisma)} · +${c.lm} lm</span></span>
-    <button class="btn acender" data-confirmar="${esc(c.id)}">Acender luz própria</button></div>`;
+    <button class="btn acender" data-confirmar="${esc(c.id)}">Sim, é minha</button></div>`;
 }
 function destaqueHoje() {
   const h = cPorId(E.hero);
@@ -308,7 +307,7 @@ function destaqueHoje() {
         <p class="lacuna">Acenda as primeiras de um prisma. A Luzia propõe; você faz no seu agente.</p>
         ${p ? `<button class="btn acender" data-acender="${esc(p.nome)}">Acender 3 centelhas de ${curto(p.nome)}</button>` : ''}</div>`;
     }
-    return `<div class="vazio-destaque"><span class="sobre-linha">Tudo convertido</span><h1>Toda a luz da meta é sua</h1>
+    return `<div class="vazio-destaque"><span class="sobre-linha">Tudo convertido</span><h1>Todas as centelhas da meta são acesas por você</h1>
       <p class="lacuna">Peça uma mudança na trajetória para ir além.</p><button class="btn neutro" data-ir="trajetoria">Ver trajetória</button></div>`;
   }
   if (h.confirmada) return destaque(h, 'A Luzia confirmou seu entendimento');
@@ -326,17 +325,17 @@ function destaque(c, chamada) {
       <p class="porque">${esc(truncar(c.porque, 220))}</p>
       <p class="onde">${c.onde ? `Apareceu em <b>${esc(c.onde)}</b> · ` : ''}${esc(tipoTxt)}</p>
       <div class="acoes-bt">
-        ${c.confirmada ? `<button class="btn acender" data-confirmar="${esc(c.id)}">Acender luz própria</button>`
-          : `<button class="btn acender" data-enviar="${esc(c.id)}" ${c.na_fila ? 'disabled' : ''}>${esc(rotuloAcao(c))}</button>
+        ${c.confirmada ? `<button class="btn acender" data-confirmar="${esc(c.id)}">Sim, é minha</button>`
+          : `<button class="btn acender" data-abrir="${esc(c.id)}">${esc(rotuloAcao(c))}</button>
         <button class="btn sec" data-copiar="${esc(c.id)}">${ic('copiar', 'p')}Copiar prompt</button>`}
       </div>
     </div>
-    <button class="conversao" data-centelha="${esc(c.id)}" aria-label="${esc(`Converter rende ${c.lm} lúmens de luz própria em ${c.prisma}: de ${p.pct}% para ${depois}%. Ver detalhes.`)}">
+    <button class="conversao" data-centelha="${esc(c.id)}" aria-label="${esc(`Converter soma ${c.lm} lm à sua luz própria em ${c.prisma}: de ${p.pct}% para ${depois}%. Ver detalhes.`)}">
       <span class="orbes">
-        <span class="cor-${de}">${orbe(de, 'g')}${de === 'apagada' ? 'por acender' : 'refletida'}</span>
+        <span class="cor-${de}">${orbe(de, 'g')}${de === 'apagada' ? 'apagada' : 'acesa pelo agente'}</span>
         <svg viewBox="0 0 40 12" width="40" height="12" aria-hidden="true"><path d="M0 6h34M29 1l6 5-6 5" fill="none" stroke="#bdb2ca" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="cor-propria">${orbe('propria', 'g')}própria</span>
-        <span class="ganho"><b>+${c.lm}</b><span>lm de luz própria</span></span>
+        <span class="cor-propria">${orbe('propria', 'g')}acesa por você</span>
+        <span class="ganho"><b>+${c.lm}</b><span>lm na sua luz própria</span></span>
       </span>
       <span class="pr"><b>${curto(c.prisma)}</b><span>${p.pct}% → <b class="cor-propria">${depois}%</b> do alvo</span></span>
       ${segs(p.lista || [], { foco: c.id })}
@@ -355,7 +354,7 @@ function telaHoje() {
     ${avisoConfirmada()}
     ${avisoMetaCurta()}
     ${destaqueHoje()}
-    ${outras.length ? `<h3 class="secao"><span>Luz refletida para converter <small>· ${plural(conv.length, 'centelha')} · ${lmConv} lm</small></span>
+    ${outras.length ? `<h3 class="secao"><span>Acesas pelo agente <small>· ${plural(conv.length, 'centelha')}</small><small class="sub" style="display:block">Explique o porquê e elas passam a ser acesas por você</small></span>
       <button class="btn link mini" data-filtro-ir="converter">Ver todas</button></h3>
       <div class="grade">${outras.map(cartaoConverter).join('')}</div>` : ''}
     <h3 class="secao">Seus prismas</h3>
@@ -394,7 +393,7 @@ function renderCardDividir(p, prop, aberto) {
   const avs = prop.avancos || [];
   const opcoes = (atual) => nomes.map((n) => `<option value="${esc(n)}" ${n === atual ? 'selected' : ''}>${esc(n)}</option>`).join('');
   return `<div class="pedido-card ${esc(p.estado)}">
-    <div class="pedido-cab"><span><b title="${esc(p.prisma)}">Dividir ${curto(p.prisma)}</b> <small class="discreto">#${p.id} · ${esc(dataCurta(p.criado_em))}</small></span>${pilulaPedido(p, aberto)}</div>
+    <div class="pedido-cab"><span><b title="${esc(p.prisma)}">Dividir ${curto(p.prisma)}</b> <small class="discreto">${esc(dataCurta(p.criado_em))}</small></span>${pilulaPedido(p, aberto)}</div>
     <p class="lacuna">Um prisma é uma habilidade só. As centelhas se dividem, e nenhuma luz se perde.</p>
     <div class="campos" style="margin-top:12px">${partes.map((x, i) => aberto
       ? `<label>Habilidade ${i + 1}<input data-div-parte="${p.id}" value="${esc(x.nome)}"></label>`
@@ -414,17 +413,17 @@ function renderCardPedido(p) {
   const acoes = prop.acoes || prop.centelhas || [];
   const semProposta = ['incluir', 'mudar_meta'].includes(p.tipo) && !p.proposta;  // aceitar falharia: o passo é gerar
   return `<div class="pedido-card ${esc(p.estado)}">
-    <div class="pedido-cab"><span><b title="${esc(p.prisma)}">${esc(TIPO_PEDIDO_NOME[p.tipo] || p.tipo)} ${curto(p.prisma)}</b> <small class="discreto">#${p.id} · ${esc(dataCurta(p.criado_em))}</small></span>${pilulaPedido(p, aberto)}</div>
+    <div class="pedido-cab"><span><b title="${esc(p.prisma)}">${esc(TIPO_PEDIDO_NOME[p.tipo] || p.tipo)} ${curto(p.prisma)}</b> <small class="discreto">${esc(dataCurta(p.criado_em))}</small></span>${pilulaPedido(p, aberto)}</div>
     ${p.motivo ? `<p class="lacuna">${esc(p.motivo)}</p>` : ''}
     ${acoes.length ? `<div class="tags">${acoes.map((a) => `<span class="tag">${esc(a.titulo || a)}</span>`).join('')}</div>
-      <p class="discreto">${plural(acoes.length, 'centelha nova', 'centelhas novas')} para a meta, por acender</p>` : ''}
-    ${['incluir', 'mudar_meta', 'propor_meta'].includes(p.tipo) ? blocoLeitura(p.leitura, `pedido #${p.id} · ${nomeCurto(p.prisma)}`, false, prop.leitura_indisponivel) : ''}
+      <p class="discreto">${plural(acoes.length, 'centelha nova', 'centelhas novas')} para a meta, apagadas</p>` : ''}
+    ${['incluir', 'mudar_meta', 'propor_meta'].includes(p.tipo) ? blocoLeitura(p.leitura, `pedido · ${nomeCurto(p.prisma)}`, false, prop.leitura_indisponivel) : ''}
     ${aberto && semProposta ? `<div class="pedido-ajuste"><span class="discreto">Ainda sem proposta (o modelo não respondeu a tempo).</span>
       <button class="btn neutro mini" data-pedido-propor="${p.id}">Gerar a proposta</button>
       <button class="btn link mini" data-pedido-recusar="${p.id}">Recusar</button></div>` : ''}
     ${aberto && !semProposta ? `<div class="pedido-ajuste"><button class="btn neutro mini" data-pedido-aceitar="${p.id}">Aceitar</button>
       <button class="btn link mini" data-pedido-recusar="${p.id}">Recusar</button>
-      <span class="discreto">Para ajustar, diga no chat: /luzia:trajetoria</span></div>` : ''}
+      <span class="discreto">Para ajustar, diga no chat: "Luzia, quero ajustar a trajetória"</span></div>` : ''}
   </div>`;
 }
 function telaTrajetoria() {
@@ -444,7 +443,7 @@ function telaTrajetoria() {
     ${avisoMetaCurta()}
     <div class="bloco traj-total">
       <div class="linha1"><b>${t.pct || 0}%</b><span class="lacuna">do caminho até ${esc(c.para || 'a meta')} já é luz própria</span><small>${t.contado || 0} de ${t.alvo_lm || 0} lm do alvo${t.coletada ? ` · ${composicao(t)}` : ''}</small></div>
-      ${segs(rumoAoAlvo(t), { classe: 'grossa', rotulo: `${t.pct || 0}% do caminho, ${t.refletida || 0} lúmens refletidos para converter` })}
+      ${segs(rumoAoAlvo(t), { classe: 'grossa', rotulo: `${t.pct || 0}% do caminho: luz própria ${t.contado || 0} lm, refletida ${t.refletida || 0} lm` })}
       <div class="legenda">${rumoAoAlvo(t).map((x) => `<span>${orbe(x.estado)}${x.estado === 'apagada' ? 'Falta do alvo' : ROTULO[x.estado]} <b>${x.lm} lm</b></span>`).join('')}</div>
       ${oportunidadesTxt(t)}
     </div>
@@ -467,7 +466,7 @@ function telaTrajetoria() {
     ${pedidos.some((p) => !['aberto', 'proposto'].includes(p.estado)) ? `<details class="recolhido"><summary>${ic('baixo', 'p')}Pedidos decididos</summary>
       ${pedidos.filter((p) => !['aberto', 'proposto'].includes(p.estado)).map(renderCardPedido).join('')}</details>` : ''}
     <details class="recolhido"><summary>${ic('baixo', 'p')}Versões (${versoes.length})</summary>
-      <div class="versoes">${versoes.map((v) => `v${v.numero} · ${v.pedido_id ? `pedido #${esc(v.pedido_id)}` : esc(v.origem)} · ${esc(dataCurta(v.criada_em))}`).join('<br>')}</div></details>`;
+      <div class="versoes">${versoes.map((v) => `v${v.numero} · ${v.pedido_id ? 'por pedido' : esc(v.origem)} · ${esc(dataCurta(v.criada_em))}`).join('<br>')}</div></details>`;
 }
 
 // ------------------------------------------------------------------ Centelhas
@@ -495,8 +494,8 @@ function vazioCentelhas(todas) {
   const semFiltro = filtroPrisma === 'todos' && filtroTipo === 'todos';
   if (semFiltro && filtroEstado === 'converter') {
     const n = todas.filter((c) => c.estado === 'apagada').length;
-    return `<div class="vazio-bloco"><span>Nada para converter ainda. A luz refletida aparece quando o agente aplica um conceito no seu código; aí você converte aqui.${n ? ` Enquanto isso, ${plural(n, 'centelha espera', 'centelhas esperam')} por você.` : ''}</span>
-      ${n ? '<button class="btn sec" data-filtro-estado="apagada">Ver as por acender</button>' : ''}</div>`;
+    return `<div class="vazio-bloco"><span>Nada para converter ainda. Uma centelha fica acesa pelo agente quando ele aplica um conceito no seu código; aí você converte aqui.${n ? ` Enquanto isso, ${plural(n, 'centelha apagada espera', 'centelhas apagadas esperam')} por você.` : ''}</span>
+      ${n ? '<button class="btn sec" data-filtro-estado="apagada">Ver as apagadas</button>' : ''}</div>`;
   }
   if (semFiltro) return '<div class="vazio-bloco"><span>Nenhuma centelha neste estado ainda.</span></div>';
   return '<div class="vazio-bloco"><span>Nada com esses filtros.</span><button class="btn sec" data-limpar-filtros="1">Limpar filtros</button></div>';
@@ -561,7 +560,7 @@ function cartaoEntrega(e) {
 }
 function suas(p) {
   if (!p.n) return 'Nenhuma centelha ainda';
-  return p.n === 1 ? `${p.n_propria} de 1 centelha é sua` : `${p.n_propria} de ${p.n} centelhas são suas`;
+  return p.n === 1 ? `${p.n_propria} de 1 centelha acesa por você` : `${p.n_propria} de ${p.n} centelhas acesas por você`;
 }
 function semEntregas() {
   const d = E.entregas_diagnostico || {};
@@ -569,7 +568,7 @@ function semEntregas() {
   const janela = d.janela_desde ? `desde ${esc(dataCurta(d.janela_desde))} · ${plural(d.commits_seus ?? 0, 'commit seu', 'commits seus')}` : 'ainda não lida';
   return `<div class="vazio-bloco" style="text-align:left;align-items:flex-start">
     <b>Nenhuma entrega encontrada</b>
-    <ul class="lista-simples"><li>Repositório: ${d.repo_configurado ? 'configurado' : 'não configurado (rode /luzia:triagem)'}</li><li>E-mails do git: ${ids}</li><li>Janela: ${janela}</li></ul>
+    <ul class="lista-simples"><li>Repositório: ${d.repo_configurado ? 'configurado' : 'não configurado (rode /luzia:contexto)'}</li><li>E-mails do git: ${ids}</li><li>Janela: ${janela}</li></ul>
     <div class="acoes-bt"><button class="btn sec mini" data-ampliar-entregas="180">${ic('relogio', 'p')}Buscar 180 dias</button></div>
     <details class="recolhido"><summary>Adicionar e-mail do git</summary>
       <div class="pedido-ajuste"><label class="campos" style="display:block">Nome ou e-mail do git <input type="text" id="ent-identidade" maxlength="120" autocomplete="off"></label>
@@ -632,6 +631,15 @@ function secaoModelo() {
       <span class="discreto">Fica só nesta máquina, fora do git.${atual && !m.sdk_instalado ? ` Falta o SDK: python -m pip install ${esc(m.pip)}` : ''}</span></div>
     <p class="dica" style="margin-top:14px">Use a chave que preferir. Gemini, NVIDIA, Groq e OpenRouter têm opção gratuita (sugestão)${info.site ? `; a chave deste provedor se cria em <a href="${esc(info.site)}" target="_blank" rel="noopener">${esc(info.site.replace('https://', ''))}</a>` : ''}. No plano gratuito, o provedor pode usar os dados enviados para treinar modelos.${info.sugestoes.length ? '' : ' Copie o nome exato do modelo da página do provedor.'}</p></div></section>`;
 }
+function secaoContexto() {
+  const c = E.contexto;
+  if (!c) return '';
+  const outros = (c.outros || []).map((o) => `${esc(o.nome)} (${esc(o.tipo)})`).join(', ');
+  return `<section id="contexto-atual"><div class="titulo-sec"><h2>Contexto</h2><span>${esc(c.nome)} · ${esc(c.tipo)}</span></div>
+    <p class="dica">Pastas: ${esc((c.pastas || []).join(', ') || '—')}. Isolamento ${esc(c.isolamento || 'livre')}${c.isolamento === 'estrito' ? ': nas sessões daqui, o agente não abre pastas de outros contextos' : ''}.</p>
+    ${outros ? `<p class="dica">Outros contextos: ${outros}. Cada um tem os próprios dados; para ver outro, abra o painel numa pasta dele (/luzia:painel).</p>` : ''}
+    <p class="dica">No chat, /luzia:contexto inclui uma pasta, cria um contexto ou refaz a triagem.</p></section>`;
+}
 function telaAjustes() {
   const opcao = (grupo, chave, [icone, titulo, desc], ativo) =>
     `<button class="opcao" data-${grupo}="${chave}" aria-pressed="${!!ativo}">${ic(icone)}<span><b>${titulo}</b><small>${desc}</small></span></button>`;
@@ -640,7 +648,10 @@ function telaAjustes() {
   $('#ajustes').innerHTML = `<div class="ajustes">
     <h2 style="font-size:26px">Ajustes</h2>
     <section><div class="titulo-sec"><h2>Foco</h2></div><div class="opcoes">${Object.entries(MODOS).map(([k, v]) => opcao('modo', k, v, E.modo === k)).join('')}</div></section>
-    ${secaoModelo()}
+    ${secaoContexto()}
+    <section><div class="titulo-sec"><h2>Onde abrir as centelhas</h2></div><div class="opcoes">${opcao('abrir-em', 'desktop', ['agente', 'Claude Code (app)', 'Abre uma sessão nova no app'], E.abrir_em !== 'terminal')}${opcao('abrir-em', 'terminal', ['agente', 'Claude Code (terminal)', 'Abre um terminal com o claude'], E.abrir_em === 'terminal')}</div></section>
+    <section><div class="titulo-sec"><h2>Modelo</h2><span>O da sua sessão do Claude Code</span></div>
+      <p class="dica">A Luzia decide tudo com o mesmo modelo que você usa no Claude Code, na sua conta. Sem chave de API e sem outro provedor.</p></section>
     <section><div class="titulo-sec"><h2>Agente</h2></div><div class="opcoes">${Object.entries(AGENTES).map(([k, [t, d]]) => opcao('agente', k, ['agente', t, d], E.agente === k)).join('')}</div></section>
     <section><div class="titulo-sec"><h2>O que vai para o modelo</h2></div>
       <div class="opcoes">${opcao('privacidade', 'off', ['olho', 'Dados reais', 'Padrão'], !mascarar)}${opcao('privacidade', 'on', ['info', 'Mascarar', 'E-mails, tickets e nomes viram marcadores'], mascarar)}</div>
@@ -657,56 +668,58 @@ function telaAjustes() {
   </div>`;
 }
 
+// Abre o Claude Code pelo link (claude:// ou claude-cli://); os testes trocam esta função para ler o link.
+window.abrirLink = (u) => { window.location.href = u; };
+
 // ------------------------------------------------------------------ tutorial de primeiro uso
 // Abre sozinho uma vez, depois da triagem (até a pessoa terminar ou pular: `/api/tutorial` grava no perfil) e de novo
 // por Ajustes. Cada passo ilumina a parte real da tela. A trilha de orbes é a própria ideia da Luzia: o que você já viu
-// vira luz própria (laranja), o passo atual está convertendo e o resto ainda é luz refletida.
+// fica acesa por você (laranja), o passo atual está convertendo e o resto ainda está apagada ou acesa pelo agente.
 const visivel = (el) => el && el.offsetParent !== null && el.getBoundingClientRect().width > 0;
 const primeiroVisivel = (sel) => [...document.querySelectorAll(sel)].find(visivel) || null;
 const PASSOS_TUTORIAL = [
-  { titulo: 'A Luzia separa o que é seu do que veio do agente',
+  { titulo: 'Centelhas: os conceitos da sua meta',
+    corpo: () => `<p>Uma <b>centelha</b> é um conceito técnico da sua meta, com uma prática curta (5 a 30 min). Ela é a unidade de tudo aqui.</p>` },
+  { titulo: 'Quem acendeu a centelha',
     corpo: () => `<ul class="tt-legenda">
-        <li>${orbe('refletida')}<span><b>Luz refletida</b> é o que o agente fez e você ainda não domina.</span></li>
-        <li>${orbe('propria')}<span><b>Luz própria</b> é o que você explica, decide e defende.</span></li></ul>
-      <p>Seu caminho até a meta é transformar uma na outra, sem deixar de usar IA. A luz se mede em lúmens (lm): cada conceito vale um número fixo de lm.</p>` },
-  { titulo: 'Seu caminho até a meta', tela: 'hoje', alvo: () => primeiroVisivel('#hoje .linha-traj'),
-    corpo: () => `<p>Este número mostra quanto do alvo da sua meta já é luz própria. Ele sobe quando você converte uma centelha.</p>
-      <p>Acender centelhas novas cria oportunidades e nunca tira nada do que você já conquistou. Ele só muda o alvo quando você muda a trajetória (incluir ou arquivar um prisma), e aí a Luzia mostra o antes e o depois.</p>` },
-  { titulo: 'O próximo passo', tela: 'hoje', alvo: () => primeiroVisivel('#hoje .destaque .texto, #hoje .vazio-destaque'),
-    // no celular o cartão inteiro não cabe acima do tutorial: o destaque vai para os botões, que é o que o texto explica
-    alvoCelular: () => primeiroVisivel('#hoje .destaque .acoes-bt, #hoje .vazio-destaque'),
-    corpo: () => `<ol class="tt-passos">
-        <li>Leve a centelha para o seu agente: <b>Acender no Claude Code</b> ou <b>Copiar prompt</b>.</li>
-        <li>Explique com as suas palavras. A Luzia pergunta uma coisa por vez e dá uma nota de 0 a 4.</li>
-        <li>Com nota 3 ou 4, aparece o botão <b>Acender luz própria</b>. Só o seu sim acende a luz.</li></ol>
-      <p>A melhor hora é a espera: enquanto o agente faz uma tarefa longa, converta uma centelha numa outra sessão.</p>` },
-  { titulo: 'Prismas são as habilidades da sua meta', tela: 'hoje',
-    alvo: () => primeiroVisivel('#hoje .prisma-cartao'),
+        <li>${orbe('apagada')}<span><b>Apagada</b>: ainda não apareceu no seu trabalho.</span></li>
+        <li>${orbe('refletida')}<span><b>Acesa pelo agente</b>: o agente aplicou no seu código; você ainda não mostrou que domina.</span></li>
+        <li>${orbe('convertendo')}<span><b>Em conversão</b>: você está explicando o porquê; falta a nota e o seu sim.</span></li>
+        <li>${orbe('propria')}<span><b>Acesa por você</b>: você mostrou que entende.</span></li></ul>` },
+  { titulo: 'Lúmens: quanto cada centelha vale',
+    corpo: () => `<p>Cada centelha vale um número fixo de <b>lúmens (lm)</b>, conforme o tipo, o tempo e o quanto ela pesa na sua meta. Você vê isso como "vale N lm"; <b>Por que N lm</b> mostra a conta.</p>` },
+  { titulo: 'Luz própria e luz refletida: os totais',
+    corpo: () => `<ul class="tt-legenda">
+        <li>${orbe('propria')}<span><b>Luz própria</b> é o total de lm das centelhas acesas por você.</span></li>
+        <li>${orbe('refletida')}<span><b>Luz refletida</b> é o total de lm das centelhas acesas pelo agente.</span></li></ul>
+      <p>São só totais em lm, mostrados nas barras; a centelha em si não é luz própria nem refletida.</p>` },
+  { titulo: 'Prismas: as habilidades da meta', tela: 'hoje', alvo: () => primeiroVisivel('#hoje .prisma-cartao'),
     corpo: () => {
       const p = prismasLuz()[0];
-      const ex = p ? `<p>Neste cartão, ${curto(p.nome)} está em ${p.pct}% (${suas(p)}). Abrindo o prisma, você vê o alvo: ${p.contado} de ${p.alvo_lm} lm.</p>` : '';
-      return `<p>Cada prisma tem um alvo em lm, e o % é quanto dele já é luz própria. Esse % só sobe.</p>${ex}
-      <p>Quando houver luz coletada, aparece também "da luz coletada é sua": se o agente fizer por você, ele cai. É um aviso, não uma punição.</p>`;
+      const ex = p ? `<p>Neste cartão, ${curto(p.nome)} está em ${p.pct}%: ${p.contado} de ${p.alvo_lm} lm do alvo.</p>` : '';
+      return `<p>Cada <b>prisma</b> junta as centelhas de uma habilidade e tem um alvo em lm. O % é a luz própria sobre o alvo, e ele só sobe.</p>${ex}`;
     } },
-  { titulo: 'Centelhas são as oportunidades', alvo: () => primeiroVisivel('[data-tela="centelhas"]'),
-    corpo: () => `<ul class="tt-legenda">
-        <li>${orbe('apagada')}<span><b>Por acender</b>: ainda ninguém tocou.</span></li>
-        <li>${orbe('refletida')}<span><b>Luz refletida</b>: o agente usou no seu código.</span></li>
-        <li>${orbe('convertendo')}<span><b>Convertendo</b>: você está explicando para a Luzia; falta a nota e o seu sim.</span></li>
-        <li>${orbe('propria')}<span><b>Luz própria</b>: é sua.</span></li></ul>
-      <p>A aba <b>Para converter</b> junta refletida e convertendo. Em cada centelha, <b>Por que N lm</b> mostra a conta.</p>` },
+  { titulo: 'Converter: acender por você', tela: 'hoje', alvo: () => primeiroVisivel('#hoje .destaque .texto, #hoje .vazio-destaque'),
+    alvoCelular: () => primeiroVisivel('#hoje .destaque .acoes-bt, #hoje .vazio-destaque'),
+    corpo: () => `<p><b>Converter</b> é explicar uma centelha acesa pelo agente: ela passa a ser acesa por você, e os lm dela entram na sua luz própria.</p>
+      <ol class="tt-passos">
+        <li><b>Sozinha:</b> a Luzia lê a sessão com o modelo do seu Claude Code. Quando você decide, corrige o agente ou explica um trade-off, a centelha passa a ser acesa por você, com o porquê. Às vezes ela faz uma pergunta no fim da resposta; responder é opcional.</li>
+        <li><b>Praticando:</b> <b>Abrir no Claude Code</b> abre uma sessão nova com a conversa pronta. Você explica, a Luzia dá uma nota de 0 a 4 e, com 3 ou 4, o seu sim converte a centelha.</li></ol>
+      <p>Se a Luzia errar, <b>Não é minha</b> desfaz.</p>` },
+  { titulo: 'Contextos: cada trabalho no seu lugar', alvo: () => primeiroVisivel('#contexto-atual, [data-tela="ajustes"]'),
+    corpo: () => `<p>Um <b>contexto</b> é um grupo de pastas: um emprego (com um ou mais produtos), um cliente de freela ou o estudo. Cada contexto tem a própria meta, as próprias centelhas e os próprios dados; nada de um aparece no outro.</p>
+      <p>Uma pasta fora de qualquer contexto não é acompanhada. No chat, <code>/luzia:contexto</code> inclui uma pasta ou cria um contexto.</p>` },
+  { titulo: 'Seu caminho até a meta', tela: 'hoje', alvo: () => primeiroVisivel('#hoje .linha-traj'),
+    corpo: () => `<p>Este número é a sua luz própria sobre o alvo de todos os prismas. Acender centelhas novas cria caminhos e nunca tira nada do que já é seu.</p>` },
   { titulo: 'Entregas: o que você entregou é seu?', alvo: () => primeiroVisivel('[data-tela="entregas"]'),
     corpo: () => `<p>Em cada entrega dos seus commits, a Luzia mede:</p>
       <ul class="tt-modos"><li><b>P1</b>: a direção que você deu ao agente.</li><li><b>P2</b>: a coesão (poucos arquivos e áreas).</li>
         <li><b>P3</b>: o conceito que você explicou.</li><li><b>P4</b>: a decisão que você defendeu.</li></ul>
-      <p>P3 e P4 sobem com centelhas convertidas daquela entrega.</p>` },
+      <p>P3 e P4 sobem com as centelhas daquela entrega que passam a ser suas.</p>` },
   { titulo: 'Você escolhe quando a Luzia fala', alvo: () => primeiroVisivel('[data-tela="ajustes"]'),
-    corpo: () => `<ul class="tt-modos"><li><b>Em foco</b>: mostra centelhas no fim das respostas do agente.</li>
+    corpo: () => `<ul class="tt-modos"><li><b>Em foco</b>: avisos no fim das respostas do agente.</li>
         <li><b>Em silêncio</b>: só anota, sem interromper.</li><li><b>Fora de foco</b>: só age quando você chama.</li></ul>
-      <p>Em Ajustes também ficam o modelo e este tutorial, para rever quando quiser.</p>` },
-  { titulo: 'No dia a dia, é só trabalhar',
-    corpo: () => `<p>Use o agente como sempre. Quando aparecer uma centelha, converta na hora ou depois.</p>
-      <p>No chat, <code>/luzia:hoje</code> mostra onde você está. Este painel mostra o mapa inteiro.</p>` },
+      <p>No chat, <code>/luzia:hoje</code> mostra onde você está. Este tutorial fica em Ajustes.</p>` },
 ];
 let tutorial = null;  // índice do passo aberto
 let tutorialAutoAberto = false;
@@ -827,10 +840,10 @@ function abrirGaveta(html) {
 }
 function guiaPadrao(c) {
   if (c.estado === 'propria') return [c.porque || 'Você mostrou que entende este conceito.'];
-  if (c.estado === 'apagada') return ['A Luzia explica o conceito com um exemplo do seu projeto.', 'Você aplica numa tarefa curta com o agente.', 'Você explica a escolha em 2 frases, e a luz já nasce própria.'];
+  if (c.estado === 'apagada') return ['A Luzia explica o conceito com um exemplo do seu projeto.', 'Você aplica numa tarefa curta com o agente.', 'Você explica a escolha em 2 frases, e a centelha já nasce acesa por você.'];
   return [`A Luzia abre ${c.onde ? `o trecho de ${c.onde}` : 'o trecho'} em que o agente aplicou o conceito.`,
     'Você explica, com suas palavras, o que o agente fez e por quê; a Luzia pergunta o que faltar.',
-    'Com nota 3 ou 4, a Luzia confirma o entendimento. Com o seu sim, a luz vira sua.'];
+    'Com nota 3 ou 4, a Luzia confirma o entendimento. Com o seu sim, a centelha fica acesa por você.'];
 }
 function abrirCentelha(id) {
   const c = cPorId(id);
@@ -845,17 +858,17 @@ function abrirCentelha(id) {
   const motivos = Object.entries(E.regras?.motivos || {}).map(([k, v]) => `<button data-descartar="${esc(c.id)}" data-motivo="${esc(k)}">${esc(cap(v))}</button>`).join('');
   let acao;
   if (c.estado === 'propria') {
-    acao = `<div class="ja-sua">${orbe('propria')}Esta luz já é sua · +${c.lm} lm em ${curto(c.prisma)}</div>`;
+    acao = `<div class="ja-sua">${orbe('propria')}Acesa por você · +${c.lm} lm na sua luz própria em ${curto(c.prisma)}</div>
+      <button class="btn link mini" data-nao-e-minha="${esc(c.id)}">Não é minha</button>`;
   } else if (c.estado === 'descartada') {
     acao = `<button class="btn sec" data-restaurar="${esc(c.id)}">${ic('restaurar', 'p')}Restaurar</button>`;
   } else if (c.estado === 'convertendo' && c.confirmada) {
-    acao = `<button class="btn acender" data-confirmar="${esc(c.id)}">Acender luz própria</button>
+    acao = `<button class="btn acender" data-confirmar="${esc(c.id)}">Sim, é minha</button>
       <p class="dica">A Luzia confirmou seu entendimento${c.nota != null ? ` (nota ${c.nota} de 4)` : ''}. Falta só o seu sim.</p>`;
   } else {
-    const dica = c.estado === 'apagada'
-      ? `Abre na sua próxima mensagem no chat, ou digite /luzia:fazer ${c.id}.`
-      : `A Luzia abre o contexto${c.onde ? ` de ${c.onde}` : ''} e guia você até a luz virar própria. No chat: /luzia:converter ${c.id}.`;
-    acao = `<div class="acoes-bt"><button class="btn acender" data-enviar="${esc(c.id)}" ${c.na_fila ? 'disabled' : ''}>${esc(rotuloAcao(c))}</button>
+    const dica = `Abre uma sessão nova no Claude Code com /luzia:converter ${c.titulo} pronto; é só apertar Enter.`;
+    acao = `<div class="acoes-bt"><button class="btn acender" data-abrir="${esc(c.id)}">Abrir no Claude Code</button>
+      <button class="btn sec" data-enviar="${esc(c.id)}" ${c.na_fila ? 'disabled' : ''}>${c.na_fila ? 'Separada para a próxima conversa' : 'Deixar para a próxima conversa'}</button>
       <button class="btn sec" data-copiar="${esc(c.id)}">${ic('copiar', 'p')}Copiar prompt</button></div>
       <p class="dica">${esc(dica)}</p>
       ${c.tentativas && a.dica ? `<p class="dica">Na última tentativa faltou: ${esc(a.dica)}</p>` : ''}`;
@@ -902,13 +915,14 @@ function abrirLumen(i) {
   if (!l) return;
   const propria = l.luz !== 'refletida';
   const texto = {
-    agente: 'O código que o agente escreveu aplica este conceito. Foi ele quem aplicou, então a centelha acendeu como luz refletida: ainda não prova que você domina.',
-    prompt: 'No seu pedido ao agente você dirigiu este conceito. Quando é você quem aponta o caminho, a centelha vira luz própria.',
+    agente: 'O código que o agente escreveu aplica este conceito. Foi ele quem aplicou, então a centelha ficou acesa pelo agente: ainda não prova que você domina.',
+    prompt: 'No seu pedido ao agente você dirigiu este conceito. Quando é você quem aponta o caminho, a centelha fica acesa por você.',
     acesa: 'Você acendeu uma centelha: a Luzia confirmou o entendimento e você deu o sim.',
-    conversao: 'Você explicou o que o agente tinha aplicado. A Luzia confirmou, e a luz refletida virou sua.',
+    conversao: 'Você explicou o que o agente tinha aplicado. A Luzia confirmou, e a centelha passou a ser acesa por você.',
+    leitura: 'A Luzia leu a sessão com o modelo do seu Claude Code e viu você dirigir este conceito com as próprias razões.',
   }[l.fonte] || 'A Luzia reconheceu esta luz pelas regras do jogo.';
   abrirGaveta(`
-    <div class="estado-l ${propria ? 'cor-propria' : 'cor-refletida'}">${orbe(propria ? 'propria' : 'refletida')}${propria ? 'Luz própria' : 'Luz refletida'}</div>
+    <div class="estado-l ${propria ? 'cor-propria' : 'cor-refletida'}">${orbe(propria ? 'propria' : 'refletida')}${propria ? 'Acesa por você' : 'Acesa pelo agente'}</div>
     <h2>+${l.lm} lm · ${esc(cap(FONTES[l.fonte] || 'luz'))}</h2>
     <p>${esc(texto)}</p>
     <div class="caixa"><div class="l1"><span>Prisma <b>${curto(l.skill)}</b></span><span>${esc(dataCurta(l.quando, true))} ${esc(String(l.quando || '').slice(11, 16))}</span></div></div>
@@ -925,7 +939,7 @@ async function abrirEntregaDetalhe(id) {
   const tags = (det.prismas || []).map((p) => `<span class="tag refl" title="${esc(p.prisma)}">${curto(p.prisma)}${(p.termos || []).length ? ` · ${p.termos.map(esc).join(', ')}` : ''}</span>`).join('') || '<span class="vazio">Nenhum prisma nos caminhos ou mensagens.</span>';
   const ligadas = daEntrega(det.id);
   abrirGaveta(`
-    <div class="estado-l">Entrega #${esc(det.id)}</div>
+    <div class="estado-l">Entrega</div>
     <h2>${esc(det.titulo)}</h2>
     <div class="tags"><span class="tag">${esc(det.fonte || 'git')}</span>${(det.ids || []).map((i) => `<span class="tag">#${esc(i)}</span>`).join('')}
       <span class="tag">${esc(periodoCurto(f.inicio, f.fim) || '—')} · ${plural(f.duracao_dias || 1, 'dia')}</span><span class="tag">${plural(f.commits || 1, 'commit')}</span>
@@ -957,14 +971,14 @@ function renderConquista() {
   el.innerHTML = `<div class="caixa-c">
     <div class="orbe-grande" aria-hidden="true"><div class="r"></div><div class="p"></div><div class="n"><b>+${c.lm}</b><span>lm</span></div></div>
     <div class="sub">${curto(c.prisma)} · ${esc(c.titulo)}</div>
-    <h2 id="cq-titulo">${virou ? 'Agora a luz é sua' : 'Pronta para virar sua'}</h2>
-    <p>${virou ? `Você mostrou que entende. ${c.lm} lm de ${esc(nomeCurto(c.prisma))} viraram luz própria.${r.marco ? ` Marco ${r.marco.n} de 3: dossiê gerado.` : ''}`
+    <h2 id="cq-titulo">${virou ? 'Agora ela é acesa por você' : 'Pronta para ser acesa por você'}</h2>
+    <p>${virou ? `Você mostrou que entende: a centelha foi acesa por você, e ${c.lm} lm entram na sua luz própria em ${esc(nomeCurto(c.prisma))}.${r.marco ? ` Marco ${r.marco.n} de 3: dossiê gerado.` : ''}`
       : `Na conversa você explicou o conceito, e a Luzia confirmou o entendimento${c.nota != null ? ` (nota ${c.nota} de 4)` : ''}.`}</p>
     <div class="barra-c"><div class="l1"><b>${curto(c.prisma)}</b><span>${virou ? `${antes}% → ${depois}% do alvo` : `${antes}% do alvo`}</span></div>${segs(p.lista || [], { foco: virou ? '' : c.id })}</div>
     <div class="acoes-bt" style="justify-content:center">
       ${virou
         ? `${proxima ? `<button class="btn acender" data-cq-proxima="${esc(proxima.id)}">Converter a próxima</button>` : ''}<button class="btn sec" data-cq-fechar="1">Fechar</button>`
-        : `<button class="btn acender" data-cq-confirmar="${esc(c.id)}">Acender luz própria</button><button class="btn sec" data-cq-fechar="1">Agora não</button>`}
+        : `<button class="btn acender" data-cq-confirmar="${esc(c.id)}">Sim, é minha</button><button class="btn sec" data-cq-fechar="1">Agora não</button>`}
     </div></div>`;
   el.hidden = false;
   el.querySelector('.btn')?.focus();
@@ -994,8 +1008,7 @@ function telaBoasVindas() {
     <span class="sobre-linha">Olá, eu sou a Luzia</span>
     <h1>Vamos montar a sua trajetória</h1>
     <ol class="guia">
-      <li>Escolha o provedor e cole a sua chave aqui embaixo: Anthropic, OpenAI, Gemini ou outro. Gemini, NVIDIA, Groq e OpenRouter têm opção gratuita. A chave fica só nesta máquina.</li>
-      <li>No chat do seu agente, rode <b>/luzia:triagem</b>. Eu leio o currículo, o git e o histórico que você autorizar.</li>
+            <li>No Claude Code, numa pasta do seu trabalho, diga <b>Luzia, vamos começar</b>. Eu leio o currículo, o git e o histórico que você autorizar.</li>
       <li>Volte aqui: as centelhas da sua meta aparecem em Hoje.</li>
     </ol>
   </div>
@@ -1048,7 +1061,7 @@ function irPara(tela) {
 
 // ------------------------------------------------------------------ eventos
 const SELETOR = [
-  '[data-tela]', '[data-ir]', '[data-centelha]', '[data-prisma]', '[data-lumen]', '[data-enviar]', '[data-copiar]',
+  '[data-abrir]', '[data-nao-e-minha]', '[data-abrir-em]', '[data-tela]', '[data-ir]', '[data-centelha]', '[data-prisma]', '[data-lumen]', '[data-enviar]', '[data-copiar]',
   '[data-confirmar]', '[data-cq-confirmar]', '[data-cq-fechar]', '[data-cq-proxima]', '[data-descartar]', '[data-restaurar]',
   '[data-fechar]', '[data-filtro-estado]', '[data-filtro-ir]', '[data-limpar-filtros]', '[data-modo]', '[data-agente]',
   '[data-privacidade]', '#m-salvar', '#m-testar', '[data-acender]', '[data-gerar-leituras]', '[data-ampliar-entregas]',
@@ -1077,11 +1090,25 @@ async function aoClicar(t, ev) {
     fecharGaveta();
     return;
   }
+  if (ds.abrir) {
+    const r = await api('/api/abrir', { id: ds.abrir });
+    if (r.erro || !r.link) { toast(`Não abriu: ${r.erro || 'sem link'}`, 'neutro'); return; }
+    toast(`Abrindo o Claude Code com ${r.comando}`, '');
+    window.abrirLink(r.link);
+    return;
+  }
+  if (ds.naoEMinha) {
+    const r = await api('/api/nao-e-minha', { id: ds.naoEMinha });
+    toast(r.erro ? `Não desfez: ${r.erro}` : 'Desfeito: a centelha voltou a ficar acesa pelo agente.', 'neutro');
+    await carregar();
+    if (!$('#gaveta').hidden) abrirCentelha(ds.naoEMinha);
+    return;
+  }
   if (ds.enviar) {
     t.disabled = true;
     const r = await api('/api/enviar', { id: ds.enviar });
     const c = cPorId(ds.enviar);
-    toast(r.erro ? `Não enviou: ${r.erro}` : (c?.estado === 'apagada' ? `Na fila do ${nomeAgente()}` : `A Luzia guia a conversão no ${nomeAgente()}`), r.erro ? 'neutro' : '');
+    toast(r.erro ? `Não separou: ${r.erro}` : `Separada: a Luzia lembra na sua próxima mensagem no ${nomeAgente()}`, r.erro ? 'neutro' : '');
     await carregar();
     if (!$('#gaveta').hidden) abrirCentelha(ds.enviar);
     return;
@@ -1149,6 +1176,12 @@ async function aoClicar(t, ev) {
     const r = await api('/api/modo', { modo: ds.modo });
     toast(r.erro ? `Não salvou: ${r.erro}` : `Foco: ${MODOS[ds.modo]?.[1] || ds.modo}`, 'neutro');
     return carregar();
+  }
+  if (ds.abrirEm) {
+    await api('/api/abrir-em', { onde: ds.abrirEm });
+    toast(ds.abrirEm === 'terminal' ? 'As centelhas abrem no terminal' : 'As centelhas abrem no app do Claude Code', 'neutro');
+    await carregar();
+    return;
   }
   if (ds.agente) {
     await api('/api/agente', { agente: ds.agente });
@@ -1455,7 +1488,7 @@ window.addEventListener('hashchange', () => {  // link novo do agente numa aba q
   acessoAoIniciar();
 });
 
-// Polling: o painel acompanha o que acontece no agente. Luz nova vira um toast; nada é refeito com algo aberto.
+// Polling: o painel acompanha o que acontece no agente. Luz nova aparece num toast; nada é refeito com algo aberto.
 const chaveLm = (l) => `${l.quando}|${l.skill}|${l.lm}|${l.fonte}|${l.ref}`;
 const assinatura = (e) => JSON.stringify([(e.lumens || []).map(chaveLm), (e.centelhas || []).map((c) => c.id + c.estado + c.confirmada + c.na_fila),
   (e.pedidos || []).map((p) => `${p.id}:${p.estado}`), e.trajetoria?.versao_atual, e.modo, e.agente, e.vazio]);

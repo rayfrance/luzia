@@ -26,8 +26,8 @@ RUBRICA = {
 COMO_E_MEDIDO = [
     'P1 · direção no prompt: o modelo lê seus prompts recentes no projeto e avalia se você deu direção, restrições e critérios ao agente (inferido, geral: vale para todas as entregas).',
     'P2 · coesão: regra fixa sobre arquivos, linhas e áreas somados da entrega; quanto mais focada, maior (calculado).',
-    'P3 · aplicação de conceito: sobe só quando uma centelha sua sobre o conceito daquela entrega vira luz própria (evidência).',
-    'P4 · decisão de arquitetura: sobe só quando uma centelha em que você defende a decisão e as alternativas vira luz própria (evidência).',
+    'P3 · aplicação de conceito: sobe só quando uma centelha sua sobre o conceito daquela entrega passa a ser sua (evidência).',
+    'P4 · decisão de arquitetura: sobe só quando uma centelha em que você defende a decisão e as alternativas passa a ser sua (evidência).',
     'Rubrica das evidências (0–4, ×25): ' + ' · '.join(f'{k} {v}' for k, v in RUBRICA.items()) + '.',
 ]
 

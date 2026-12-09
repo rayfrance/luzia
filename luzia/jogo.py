@@ -27,8 +27,8 @@ PARA_CONVERTER = ('refletida', 'convertendo')
 NOTA_CONVERTE = 3  # nota 3 ou 4 confirma o entendimento; 0 a 2 deixa a centelha convertendo
 MARCOS = 'marcos_luz'  # marcos do dossiê no modelo de centelhas ('marcos_dossie' guarda os do modelo de níveis)
 ORDEM_ESTADO = {'propria': 0, 'convertendo': 1, 'refletida': 2, 'apagada': 3, 'descartada': 4}
-ROTULO_ESTADO = {'propria': 'Luz própria', 'convertendo': 'Convertendo', 'refletida': 'Luz refletida',
-                 'apagada': 'Por acender', 'descartada': 'Descartada'}
+ROTULO_ESTADO = {'propria': 'Acesa por você', 'convertendo': 'Em conversão', 'refletida': 'Acesa pelo agente',
+                 'apagada': 'Apagada', 'descartada': 'Descartada'}
 BASE_TIPO = {'estudar': 20, 'praticar': 20, 'explicar': 15, 'explorar': 10}
 MOTIVOS = {'nao_faz_sentido': 'não faz sentido para mim', 'ja_domino': 'já domino', 'agora_nao': 'agora não'}
 # Origem do feixe (nome antigo) → origem gravada na coluna do avanço (spec, seção 5); o nome antigo fica no conteúdo.
@@ -394,6 +394,82 @@ def restaurar(fid: str):
     return _mudar(fid, antes if antes in ABERTOS else 'apagada', 'restaurado', exige=('descartada',))
 
 
+def por_leitura(fid: str, para: str, porque: str, sessao: str = '', nova: dict | None = None) -> dict | None:
+    """A leitura da sessão pelo modelo muda a luz de uma centelha, com o porquê visível.
+
+    `para`: 'propria' (a pessoa dirigiu, com raciocínio próprio) ou 'refletida' (o agente aplicou). `nova`: a centelha
+    a criar (origem chat) se ainda não existe. Própria vale de apagada, refletida ou convertendo; refletida só de apagada.
+    Depois de um "não é minha", a leitura nunca mais dá luz própria a essa centelha (só a conversão).
+    Devolve {'centelha', 'titulo', 'prisma', 'lm', 'de', 'para', 'novo'} ou None se nada mudou.
+    """
+    with trajetoria.abrir() as con:
+        with banco.transacao(con):
+            r = con.execute('SELECT * FROM avanco WHERE id = ?', (fid,)).fetchone()
+            novo = False
+            if r is None:
+                if not nova:
+                    return None
+                _inserir_avanco(con, {'id': fid, 'skill_plano': nova.get('skill_plano'), 'tipo': nova.get('tipo') or 'explicar',
+                                      'titulo': nova.get('titulo'), 'conteudo': nova.get('conteudo') or {},
+                                      'duracao_min': nova.get('duracao_min'), 'valor_lm': int(nova.get('valor_lm') or 10),
+                                      'conta': nova.get('conta'), 'origem': 'chat', 'estado': 'apagada'})
+                novo = True
+                r = con.execute('SELECT * FROM avanco WHERE id = ?', (fid,)).fetchone()
+            de, lm = r['estado'], int(r['valor_lm'] or 0)
+            if para == 'propria' and _desfeita(con, r):
+                return None
+            if para == 'propria' and de in ABERTOS:
+                _lumen(con, r['prisma'], lm, 'propria', 'leitura', fid)
+                _atualizar_estado(con, fid, 'propria', {'lm_ganho': lm, 'porque_luz': porque, 'luz_origem': de})
+                _evento(con, fid, 'própria pela leitura da sessão', resumo=porque, sessao=sessao, lm=lm)
+            elif para == 'refletida' and de == 'apagada':
+                _lumen(con, r['prisma'], lm, 'refletida', 'leitura', fid)
+                _atualizar_estado(con, fid, 'refletida', {'porque_luz': porque})
+                _evento(con, fid, 'refletida pela leitura da sessão', resumo=porque, sessao=sessao, lm=lm)
+            else:
+                return None
+        return {'centelha': fid, 'titulo': r['titulo'], 'prisma': r['prisma'], 'lm': lm, 'de': de, 'para': para, 'novo': novo}
+
+
+EVENTO_DESFEITO = 'não é minha (desfeito)'
+# Luz própria que a Luzia deu sozinha (pode ser desfeita): a leitura da sessão e, no observador, o pedido da pessoa.
+FONTES_AUTOMATICAS = ('leitura', 'prompt')
+ERRO_NAO_DESFAZ = 'esta foi confirmada por você numa conversa; não dá para desfazer aqui'
+
+
+def _desfeita(con: sqlite3.Connection, r: sqlite3.Row) -> bool:
+    """A pessoa já disse "não é minha" para esta centelha (marca no conteúdo ou evento no histórico)."""
+    try:
+        if (json.loads(r['conteudo_json'] or '{}') or {}).get('desfeita_em'):
+            return True
+    except (ValueError, AttributeError):
+        pass
+    return con.execute('SELECT 1 FROM avanco_evento WHERE avanco_id = ? AND evento = ? LIMIT 1',
+                       (r['id'], EVENTO_DESFEITO)).fetchone() is not None
+
+
+def nao_e_minha(fid: str) -> dict | None:
+    """Desfaz uma luz própria dada automaticamente: volta a refletida (o livro de lúmens recebe o estorno).
+
+    Só a ganha sem conversa (último lançamento de luz própria com fonte 'leitura' ou 'prompt'); a conquistada numa
+    conversão devolve {'erro': ...}. None: a centelha não existe ou não é luz própria agora. Depois de desfeita, a
+    leitura não a promove de novo (`desfeita_em`)."""
+    with trajetoria.abrir() as con:
+        with banco.transacao(con):
+            r = con.execute('SELECT * FROM avanco WHERE id = ?', (fid,)).fetchone()
+            if r is None or r['estado'] != 'propria':
+                return None
+            ultimo = con.execute("SELECT fonte FROM lumen WHERE ref = ? AND luz = 'propria' AND lm > 0 ORDER BY id DESC LIMIT 1",
+                                 (fid,)).fetchone()
+            if ultimo is None or ultimo['fonte'] not in FONTES_AUTOMATICAS:
+                return {'erro': ERRO_NAO_DESFAZ, 'centelha': fid, 'titulo': r['titulo'], 'prisma': r['prisma']}
+            lm = int(r['lm_ganho'] or r['valor_lm'] or 0)
+            _lumen(con, r['prisma'], -lm, 'propria', 'desfeito', fid)
+            _atualizar_estado(con, fid, 'refletida', {'lm_ganho': 0, 'desfeita_em': agora()})
+            _evento(con, fid, EVENTO_DESFEITO, lm=-lm)
+        return {'centelha': fid, 'titulo': r['titulo'], 'prisma': r['prisma'], 'lm': lm}
+
+
 def motivos_descartados() -> list[dict]:
     with trajetoria.abrir() as con:
         return [{'titulo': f.get('titulo'), 'skill': f.get('skill'), 'motivo': (f.get('historico') or [{}])[-1].get('motivo')}
@@ -451,7 +527,7 @@ def avaliar(fid: str, nota: int, resumo: str, plan: dict) -> dict:
     if f.get('estado') == 'propria':
         return {'erro': 'esta centelha já é luz própria'}
     if f.get('estado') != 'convertendo':
-        return {'erro': f'esta centelha ainda não está em conversão: comece por /luzia:fazer {fid}'}
+        return {'erro': f'esta centelha ainda não está em conversão: comece por /luzia:converter {f.get('titulo') or fid}'}
     if not isinstance(nota, int) or not 0 <= nota <= 4:
         return {'erro': 'a nota vai de 0 a 4'}
     with trajetoria.abrir() as con:
@@ -482,7 +558,7 @@ def confirmar(fid: str, plan: dict) -> dict:
                 return {'erro': 'esta centelha já é luz própria'}
             if r['estado'] != 'convertendo' or not r['confirmada_em']:
                 return {'erro': 'a Luzia ainda não confirmou o seu entendimento: converse sobre a centelha primeiro '
-                                f'(/luzia:fazer {fid})'}
+                                f'(/luzia:converter {r['titulo'] or fid})'}
             antes = luz(plan, con)
             conteudo = json.loads(r['conteudo_json'] or '{}')
             fonte = 'conversao' if conteudo.get('luz_origem') == 'refletida' else 'acesa'

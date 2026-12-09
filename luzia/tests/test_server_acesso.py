@@ -308,8 +308,7 @@ def test_senha_saiu_do_chat_e_acesso_tem_comando():
     assert 'senha' not in cli.COMANDOS and 'acesso' in cli.COMANDOS
     comandos = Path(server.HERE) / 'commands'
     assert not (comandos / 'senha.md').exists()
-    texto = (comandos / 'acesso.md').read_text(encoding='utf-8')
-    assert re.search(r'^description: ".*"$', texto, re.MULTILINE) and '/lz.py" cli acesso' in texto
+    assert not (comandos / 'acesso.md').exists()  # 0.6: acesso é um botão do painel e da CLI, não um comando do menu
     assert 'já entra' in (comandos / 'painel.md').read_text(encoding='utf-8')
     fonte = (Path(server.HERE) / 'acesso.py').read_text(encoding='utf-8')
     assert 'pbkdf2' not in fonte.lower() and 'senha' not in fonte.lower()
