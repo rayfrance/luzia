@@ -193,7 +193,7 @@ ESQUEMA = """Responda SÓ com um JSON, sem markdown:
 {"conceitos": [{"prisma": "<nome exato de um prisma da lista>", "centelha": "<título exato de uma centelha da lista, ou null>",
 "conceito": "<termo técnico curto, ex.: Value Object>", "quem": "pessoa" | "agente" | "conjunto",
 "evidencia": "<uma frase, parafraseada, sem código e sem nomes>", "nivel": 0-4, "confianca": 0.0-1.0,
-"pergunta": "<uma pergunta curta para a pessoa explicar o porquê, ou null>"}]}
+"pergunta": "<um convite curto para entender mais a fundo, ex.: quer entender por que...?, ou null>"}]}
 Regras: "pessoa" só quando ela decidiu, corrigiu o agente ou explicou um trade-off com as próprias palavras; citar o
 termo ou pedir ao agente não basta. "agente" quando ele aplicou sem a direção dela. Nível: 0 não explicou, 1 descreveu,
 2 explicou o porquê, 3 comparou com alternativa, 4 ligou ao conceito e aos trade-offs. Inclua no máximo 4 conceitos,
@@ -493,6 +493,6 @@ def _consumir_avisos(d: dict, linhas: list[str]) -> None:
     for p in (d.get('perguntas') or [])[:1]:
         if not p.get('mostrada'):
             linhas.append(f"✦ Luzia · {p['prisma'].split('(')[0].strip()}: {p['pergunta']} (responda na sua próxima "
-                          'mensagem, se quiser; a Luzia lê e a luz pode virar sua)')
+                          'mensagem, se quiser; a Luzia guia você a fundo e a luz pode virar sua)')
             p['mostrada'] = agora()
     d['avisos'] = []

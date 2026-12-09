@@ -1,6 +1,6 @@
 {
   "name": "luzia",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Mentora de carreira dentro do Claude Code: lê a sessão com o modelo da própria sessão, separa o que é seu do que o agente fez e transforma isso em centelhas, por contexto de trabalho, com dados só na sua máquina.",
   "author": {
     "name": "Rayane Thaís Gomes de Lima France"

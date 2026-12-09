@@ -68,6 +68,11 @@ Suíte em 14h27: 564 verdes e 12 falhas, todas por mudança intencional (comando
 | G2 · correções da leitura passiva (achados 2, 9, 10, 11, 12) | alta | opus | B | pronta; `_rodar` passa `sem_janela()` dentro de `Popen`, `_trava` tolera `OSError` transitório no Windows (`ESPERA_TRAVA_S = 5.0`), `test_fluxos_hooks.py` atualizado para `_rodar` e `ARGS_ISOLADO` |
 | F · verificação: suíte completa, e2e, capturas, validate | — | orquestradora | A–E, G1–G2 | pronta; `605 passed, 5 deselected` (não-e2e), `5 passed` (e2e com `LUZIA_CAPTURAS=1`) e `claude plugin validate` verde no plugin e no marketplace |
 
+## Publicação (18h17)
+
+- Aprovada pela usuária: commit `3f8a697`; PRs rayfrance/luzia #8 (→ develop) e #9 (→ main, merge `8adf3f1`); plugin instalado atualizado de 0.5.1 para 0.6.0.
+- Backup dos dados reais em `~/.luzia-backups/20261209-181721-antes-0.6`, com contagem igual (59 centelhas, 35 lúmens). A migração para contextos acontece no primeiro uso fora da banca (cópia, o original fica).
+
 ## Pendências e próxima ação
 
 - `claude` do terminal sem login: a leitura em segundo plano fica para o chat até a usuária rodar `claude` e `/login` uma vez.

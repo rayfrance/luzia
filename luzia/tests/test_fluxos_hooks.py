@@ -86,7 +86,7 @@ def test_comando_luzia_fora_de_contexto_avisa_e_o_lembrete_do_commit_nao_bloquei
     assert 'não faz parte de nenhum contexto' in fora['systemMessage']
     assert ganchos.comando_fora({'command_name': 'luzia:hoje', 'cwd': str(casa['a'])}) is None
     commit = ganchos.antes_do_commit({'tool_name': 'Bash', 'cwd': str(casa['a']), 'tool_input': {'command': 'git commit -m x'}})
-    assert 'permissionDecision' not in commit['hookSpecificOutput'] and 'explicar' in commit['systemMessage']
+    assert 'permissionDecision' not in commit['hookSpecificOutput'] and 'praticar' in commit['systemMessage']
 
 
 def test_hook_fora_de_contexto_nao_le_nem_grava_nada(casa, tmp_path):

@@ -1,6 +1,6 @@
 // Luzia · painel local. Modelo de luz (docs/luzia-ux.md, docs/specs/2026-11-18-centelhas-conversao.md):
 // cada prisma (skill) tem as centelhas da meta; o progresso é o lm das próprias sobre o total. O loop central é
-// converter luz refletida (o agente aplicou) em luz própria (você explicou), com a Luzia guiando e o seu sim no fim.
+// converter luz refletida (o agente aplicou) em luz própria (você explicou), com a Luzia guiando como mentora até você dominar o conceito.
 // Visual: direção "Lume" (design/v2). Laranja = luz própria e o ato de acender; lilás = refletida; o estado sempre
 // tem rótulo escrito. Dados: /api/estado, /api/entrega e as ações POST. Nada fica guardado no navegador.
 const I = {
@@ -293,8 +293,8 @@ function avisoConfirmada() {
   const c = centelhas().find((x) => x.estado === 'convertendo' && x.confirmada && x.id !== E.hero);
   if (!c) return '';
   return `<div class="aviso confirmada" role="status">${orbe('convertendo')}
-    <span class="txt"><b>A Luzia confirmou seu entendimento</b><span>${esc(c.titulo)} · ${curto(c.prisma)} · +${c.lm} lm</span></span>
-    <button class="btn acender" data-confirmar="${esc(c.id)}">Sim, é minha</button></div>`;
+    <span class="txt"><b>Você dominou este conceito</b><span>${esc(c.titulo)} · ${curto(c.prisma)} · +${c.lm} lm</span></span>
+    <button class="btn acender" data-confirmar="${esc(c.id)}">Acender luz própria</button></div>`;
 }
 function destaqueHoje() {
   const h = cPorId(E.hero);
@@ -310,7 +310,7 @@ function destaqueHoje() {
     return `<div class="vazio-destaque"><span class="sobre-linha">Tudo convertido</span><h1>Todas as centelhas da meta são acesas por você</h1>
       <p class="lacuna">Peça uma mudança na trajetória para ir além.</p><button class="btn neutro" data-ir="trajetoria">Ver trajetória</button></div>`;
   }
-  if (h.confirmada) return destaque(h, 'A Luzia confirmou seu entendimento');
+  if (h.confirmada) return destaque(h, 'Você dominou este conceito');
   return destaque(h, h.estado === 'convertendo' ? 'Continue a conversão' : 'Converta esta luz');
 }
 function destaque(c, chamada) {
@@ -325,7 +325,7 @@ function destaque(c, chamada) {
       <p class="porque">${esc(truncar(c.porque, 220))}</p>
       <p class="onde">${c.onde ? `Apareceu em <b>${esc(c.onde)}</b> · ` : ''}${esc(tipoTxt)}</p>
       <div class="acoes-bt">
-        ${c.confirmada ? `<button class="btn acender" data-confirmar="${esc(c.id)}">Sim, é minha</button>`
+        ${c.confirmada ? `<button class="btn acender" data-confirmar="${esc(c.id)}">Acender luz própria</button>`
           : `<button class="btn acender" data-abrir="${esc(c.id)}">${esc(rotuloAcao(c))}</button>
         <button class="btn sec" data-copiar="${esc(c.id)}">${ic('copiar', 'p')}Copiar prompt</button>`}
       </div>
@@ -524,8 +524,8 @@ function botaoAcenderEntrega(e) {
       <p class="dica">${plural(conv.length, 'centelha refletida apareceu aqui', 'centelhas refletidas apareceram aqui')} · ${conv.reduce((s, c) => s + c.lm, 0)} lm</p>`;
   }
   const lacunas = ['P3', 'P4'].filter((d) => !(e.dimensoes || {})[d]);
-  if (!e.id || !lacunas.length || !(e.prismas || []).length) return '';  // sem prisma atravessado, não há o que provar
-  return `<button class="btn sec" data-acender-entrega="${esc(e.id)}" title="Acende 2 centelhas curtas ligadas a esta entrega">${ic('raio', 'p')}Provar ${lacunas.join(' e ')}</button>`;
+  if (!e.id || !lacunas.length || !(e.prismas || []).length) return '';  // sem prisma atravessado, não há o que praticar
+  return `<button class="btn sec" data-acender-entrega="${esc(e.id)}" title="Acende 2 centelhas curtas ligadas a esta entrega">${ic('raio', 'p')}Praticar ${lacunas.join(' e ')}</button>`;
 }
 function cartaoEntrega(e) {
   const f = e.fatos || {};
@@ -617,7 +617,7 @@ function secaoModelo() {
     return `<section><div class="titulo-sec"><h2>Modelo</h2><span>Em uso: ${esc(m.modelo)}</span></div>
     <div class="bloco"><div class="campos">${seletor}</div>
     <div class="acoes-bt" style="margin-top:16px"><button class="btn neutro" id="m-salvar">Salvar</button></div>
-    <p class="dica" style="margin-top:14px">Usa o modelo da sua sessão do Claude Code: não precisa de chave. Ações do painel que precisam do modelo vão para o seu agente e ele faz na próxima mensagem.</p></div></section>`;
+    <p class="dica" style="margin-top:14px">Usa o modelo da sua sessão do Claude Code: não precisa de chave. Pedidos do painel que precisam do modelo vão para o seu agente e ele faz na próxima mensagem.</p></div></section>`;
   }
   return `<section><div class="titulo-sec"><h2>Modelo</h2><span>Em uso: ${esc(m.modelo)}</span></div>
     <div class="bloco"><div class="campos">
@@ -701,10 +701,10 @@ const PASSOS_TUTORIAL = [
     } },
   { titulo: 'Converter: acender por você', tela: 'hoje', alvo: () => primeiroVisivel('#hoje .destaque .texto, #hoje .vazio-destaque'),
     alvoCelular: () => primeiroVisivel('#hoje .destaque .acoes-bt, #hoje .vazio-destaque'),
-    corpo: () => `<p><b>Converter</b> é explicar uma centelha acesa pelo agente: ela passa a ser acesa por você, e os lm dela entram na sua luz própria.</p>
+    corpo: () => `<p><b>Converter</b> é a Luzia, como mentora, guiar você até dominar uma centelha acesa pelo agente: ela pergunta o que você já sabe, explica com o seu código, dá dicas e propõe uma prática pequena. Quando você domina, ela acende sozinha como <b>acesa por você</b>, e os lm entram na sua luz própria.</p>
       <ol class="tt-passos">
-        <li><b>Sozinha:</b> a Luzia lê a sessão com o modelo do seu Claude Code. Quando você decide, corrige o agente ou explica um trade-off, a centelha passa a ser acesa por você, com o porquê. Às vezes ela faz uma pergunta no fim da resposta; responder é opcional.</li>
-        <li><b>Praticando:</b> <b>Abrir no Claude Code</b> abre uma sessão nova com a conversa pronta. Você explica, a Luzia dá uma nota de 0 a 4 e, com 3 ou 4, o seu sim converte a centelha.</li></ol>
+        <li><b>Sozinha:</b> a Luzia lê a sessão com o modelo do seu Claude Code. Quando você decide, corrige o agente ou explica um trade-off, a centelha passa a ser acesa por você, com o porquê. Às vezes ela convida a entender mais a fundo no fim da resposta; responder é opcional.</li>
+        <li><b>Praticando:</b> <b>Abrir no Claude Code</b> abre uma sessão nova com a conversa pronta. A Luzia guia a conversa até você dominar o conceito; aí a centelha acende sozinha, sem confirmação extra.</li></ol>
       <p>Se a Luzia errar, <b>Não é minha</b> desfaz.</p>` },
   { titulo: 'Contextos: cada trabalho no seu lugar', alvo: () => primeiroVisivel('#contexto-atual, [data-tela="ajustes"]'),
     corpo: () => `<p>Um <b>contexto</b> é um grupo de pastas: um emprego (com um ou mais produtos), um cliente de freela ou o estudo. Cada contexto tem a própria meta, as próprias centelhas e os próprios dados; nada de um aparece no outro.</p>
@@ -841,9 +841,9 @@ function abrirGaveta(html) {
 function guiaPadrao(c) {
   if (c.estado === 'propria') return [c.porque || 'Você mostrou que entende este conceito.'];
   if (c.estado === 'apagada') return ['A Luzia explica o conceito com um exemplo do seu projeto.', 'Você aplica numa tarefa curta com o agente.', 'Você explica a escolha em 2 frases, e a centelha já nasce acesa por você.'];
-  return [`A Luzia abre ${c.onde ? `o trecho de ${c.onde}` : 'o trecho'} em que o agente aplicou o conceito.`,
-    'Você explica, com suas palavras, o que o agente fez e por quê; a Luzia pergunta o que faltar.',
-    'Com nota 3 ou 4, a Luzia confirma o entendimento. Com o seu sim, a centelha fica acesa por você.'];
+  return [`A Luzia abre ${c.onde ? `o ponto de ${c.onde}` : 'o ponto'} em que o agente aplicou o conceito.`,
+    'A Luzia pergunta o que você já sabe, explica com o seu código e dá dicas, até você dominar.',
+    'Ao dominar, a centelha acende sozinha como acesa por você.'];
 }
 function abrirCentelha(id) {
   const c = cPorId(id);
@@ -863,8 +863,8 @@ function abrirCentelha(id) {
   } else if (c.estado === 'descartada') {
     acao = `<button class="btn sec" data-restaurar="${esc(c.id)}">${ic('restaurar', 'p')}Restaurar</button>`;
   } else if (c.estado === 'convertendo' && c.confirmada) {
-    acao = `<button class="btn acender" data-confirmar="${esc(c.id)}">Sim, é minha</button>
-      <p class="dica">A Luzia confirmou seu entendimento${c.nota != null ? ` (nota ${c.nota} de 4)` : ''}. Falta só o seu sim.</p>`;
+    acao = `<button class="btn acender" data-confirmar="${esc(c.id)}">Acender luz própria</button>
+      <p class="dica">A Luzia viu você dominar o conceito${c.nota != null ? ` (nota ${c.nota} de 4)` : ''}. Acenda a luz própria quando quiser.</p>`;
   } else {
     const dica = `Abre uma sessão nova no Claude Code com /luzia:converter ${c.titulo} pronto; é só apertar Enter.`;
     acao = `<div class="acoes-bt"><button class="btn acender" data-abrir="${esc(c.id)}">Abrir no Claude Code</button>
@@ -917,8 +917,8 @@ function abrirLumen(i) {
   const texto = {
     agente: 'O código que o agente escreveu aplica este conceito. Foi ele quem aplicou, então a centelha ficou acesa pelo agente: ainda não prova que você domina.',
     prompt: 'No seu pedido ao agente você dirigiu este conceito. Quando é você quem aponta o caminho, a centelha fica acesa por você.',
-    acesa: 'Você acendeu uma centelha: a Luzia confirmou o entendimento e você deu o sim.',
-    conversao: 'Você explicou o que o agente tinha aplicado. A Luzia confirmou, e a centelha passou a ser acesa por você.',
+    acesa: 'Você acendeu uma centelha: a Luzia guiou e você dominou o conceito.',
+    conversao: 'A Luzia guiou você até dominar o que o agente tinha aplicado, e a centelha passou a ser acesa por você.',
     leitura: 'A Luzia leu a sessão com o modelo do seu Claude Code e viu você dirigir este conceito com as próprias razões.',
   }[l.fonte] || 'A Luzia reconheceu esta luz pelas regras do jogo.';
   abrirGaveta(`
@@ -972,13 +972,13 @@ function renderConquista() {
     <div class="orbe-grande" aria-hidden="true"><div class="r"></div><div class="p"></div><div class="n"><b>+${c.lm}</b><span>lm</span></div></div>
     <div class="sub">${curto(c.prisma)} · ${esc(c.titulo)}</div>
     <h2 id="cq-titulo">${virou ? 'Agora ela é acesa por você' : 'Pronta para ser acesa por você'}</h2>
-    <p>${virou ? `Você mostrou que entende: a centelha foi acesa por você, e ${c.lm} lm entram na sua luz própria em ${esc(nomeCurto(c.prisma))}.${r.marco ? ` Marco ${r.marco.n} de 3: dossiê gerado.` : ''}`
-      : `Na conversa você explicou o conceito, e a Luzia confirmou o entendimento${c.nota != null ? ` (nota ${c.nota} de 4)` : ''}.`}</p>
+    <p>${virou ? `Você dominou o conceito: a centelha foi acesa por você, e ${c.lm} lm entram na sua luz própria em ${esc(nomeCurto(c.prisma))}.${r.marco ? ` Marco ${r.marco.n} de 3: dossiê gerado.` : ''}`
+      : `Na conversa a Luzia guiou você até dominar o conceito${c.nota != null ? ` (nota ${c.nota} de 4)` : ''}.`}</p>
     <div class="barra-c"><div class="l1"><b>${curto(c.prisma)}</b><span>${virou ? `${antes}% → ${depois}% do alvo` : `${antes}% do alvo`}</span></div>${segs(p.lista || [], { foco: virou ? '' : c.id })}</div>
     <div class="acoes-bt" style="justify-content:center">
       ${virou
         ? `${proxima ? `<button class="btn acender" data-cq-proxima="${esc(proxima.id)}">Converter a próxima</button>` : ''}<button class="btn sec" data-cq-fechar="1">Fechar</button>`
-        : `<button class="btn acender" data-cq-confirmar="${esc(c.id)}">Sim, é minha</button><button class="btn sec" data-cq-fechar="1">Agora não</button>`}
+        : `<button class="btn acender" data-cq-confirmar="${esc(c.id)}">Acender luz própria</button><button class="btn sec" data-cq-fechar="1">Agora não</button>`}
     </div></div>`;
   el.hidden = false;
   el.querySelector('.btn')?.focus();

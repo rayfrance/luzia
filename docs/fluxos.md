@@ -11,7 +11,7 @@ Mapa de tudo o que a pessoa vê ou dispara. Cada linha diz o teste que prova o f
 - **Luz** é só medida, em lm, de um prisma:
   - **luz própria** soma as centelhas acesas por você;
   - **luz refletida** soma as acesas pelo agente.
-- **Converter** é o verbo: a centelha acesa pelo agente passa a ser acesa por você.
+- **Converter** é o verbo: a Luzia guia você até dominar o conceito e a centelha passa a ser acesa por você, sem dupla validação.
 - Luz é total, não estado: nunca se diz que a centelha "se torna" luz. A tela nunca mostra código de centelha.
 
 ## Comandos (8)
@@ -22,7 +22,7 @@ Mapa de tudo o que a pessoa vê ou dispara. Cada linha diz o teste que prova o f
 | `/luzia:painel` | — | link de uso único; o painel entra logado | `test_server_acesso`, e2e |
 | `/luzia:centelhas` | `--estado/--prisma/--tipo` | lista por estado | `test_cli` |
 | `/luzia:acender <prisma>` | nome ou pedaço do prisma | 3 centelhas por acender | `test_chat_paridade` |
-| `/luzia:converter <título>` | título ou pedaço; vários casam → botões | conversa de 0 a 4, `registrar` e o sim | `test_fluxos_hooks::test_titulo_no_lugar_do_codigo`, `test_cli` |
+| `/luzia:converter <título>` | título ou pedaço; vários casam → botões | conversa guiada de 0 a 4, `registrar` e `confirmar` (rodado pelo agente) | `test_fluxos_hooks::test_titulo_no_lugar_do_codigo`, `test_cli` |
 | `/luzia:entregas` | — | entregas do git, P1–P4 | `test_entregas*` |
 | `/luzia:dossie` | — | dossiê local do contexto | `test_luz_hooks_dossie` |
 | `/luzia:contexto` | `novo`, `incluir`, `tirar`, `isolamento`, `lista` | contexto da pasta; triagem pelo roteiro em `skills/luzia-mentor/triagem.md` | `test_fluxos_hooks` (contextos) |
@@ -42,7 +42,7 @@ O catálogo é exatamente esse: `test_sem_janelas::test_comandos_em_portugues_e_
 | UserPromptExpansion `luzia:*` | fora de contexto, oferece incluir a pasta | `test_comando_luzia_fora_de_contexto_avisa_e_o_lembrete_do_commit_nao_bloqueia` |
 | PreToolUse | isolamento estrito nega pastas de outro contexto; lembrete antes do commit (não bloqueia) | `test_isolamento_estrito_*`, `test_isolamento_livre_*`, `test_comando_luzia_fora_de_contexto_avisa_e_o_lembrete_do_commit_nao_bloqueia` |
 | PostToolUseFailure | o mesmo erro 2 vezes → aviso | `test_erro_repetido_avisa_uma_vez` |
-| SubagentStart / TaskCreated | "enquanto espera, converta …", no máximo a cada 20 min | `test_na_espera_sugere_converter_no_maximo_a_cada_20_min` |
+| SubagentStart / TaskCreated | "enquanto espera, converta com a Luzia …", no máximo a cada 20 min | `test_na_espera_sugere_converter_no_maximo_a_cada_20_min` |
 | SessionEnd | fecha o resumo da sessão | sem teste automático |
 
 Fora de contexto, nenhum hook lê nem grava (`test_hook_fora_de_contexto_nao_le_nem_grava_nada`). O processo da leitura (`LUZIA_LEITURA=1`) não dispara hooks (`test_hook_do_processo_da_leitura_nao_faz_nada`).
