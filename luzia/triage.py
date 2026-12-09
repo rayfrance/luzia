@@ -16,6 +16,7 @@ Fontes autorizadas pela pessoa:
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import time
@@ -151,13 +152,41 @@ def _comandos(cmd: str) -> list[str]:
     return nomes
 
 
+def _projetos_permitidos() -> set[str]:
+    """Os nomes (em minúsculas) das pastas de ~/.claude/projects que a triagem pode ler neste processo.
+
+    - Fora de contexto (LUZIA_FORA): nenhum.
+    - No contexto do processo: as pastas do contexto.
+    - Sem contexto do processo (modo antigo, testes, perfil da banca): só as pastas de `observer.json` > autorizados
+      do LUZIA_PRIVATE atual; sem autorizados, nenhum histórico. Nunca o ~/.claude/projects inteiro."""
+    if os.environ.get('LUZIA_FORA'):
+        return set()
+    from luzia import contextos, porteiro
+    c = contextos.do_processo()
+    if c is not None:
+        nomes = contextos.projetos_do_contexto(c) or set()
+    else:
+        cfg = porteiro.ler_config() or {}
+        autorizados = cfg.get('autorizados') if isinstance(cfg.get('autorizados'), list) else []
+        nomes = {contextos.pasta_codificada(str(p)) for p in autorizados if p}
+    return {n.lower() for n in nomes}
+
+
+def _do_contexto(projeto: Path, permitidos: set[str] | None = None) -> bool:
+    """0.6: só o histórico das pastas permitidas (a pasta exata e os worktrees dela) entra na triagem."""
+    nomes = _projetos_permitidos() if permitidos is None else permitidos
+    nome = projeto.name.lower()
+    return nome in nomes or any(nome.startswith(n + '--claude-worktrees-') for n in nomes)
+
+
 def sessoes_claude_code(home: Path, agora: float | None = None) -> list[dict]:
     """As sessões recentes do Claude Code (~/.claude/projects/*/*.jsonl): o que a pessoa pediu e como o agente
     trabalhou, sem o código. Por sessão: data, projeto, título, até PROMPTS_POR_SESSAO trechos de prompt, as
     ferramentas, os comandos de terminal e as extensões dos arquivos editados."""
     agora = agora or time.time()
+    permitidos = _projetos_permitidos()
     arquivos = [f for f in (home / '.claude' / 'projects').glob('*/*.jsonl')
-                if agora - f.stat().st_mtime <= SESSOES_DIAS * 86400]
+                if _do_contexto(f.parent, permitidos) and agora - f.stat().st_mtime <= SESSOES_DIAS * 86400]
     saida = []
     for f in sorted(arquivos, key=lambda x: x.stat().st_mtime, reverse=True)[:SESSOES_MAX]:
         titulo = projeto = data = ''
@@ -223,7 +252,8 @@ def memorias_claude_code(home: Path) -> list[dict]:
     pediu para o agente lembrar sobre ela, o trabalho e os projetos."""
     saida = []
     arquivos = sorted((home / '.claude' / 'projects').glob('*/memory/*.md'), key=lambda x: x.stat().st_mtime, reverse=True)
-    for md in [a for a in arquivos if a.name.upper() != 'MEMORY.MD'][:MEMORIAS_MAX]:
+    permitidos = _projetos_permitidos()
+    for md in [a for a in arquivos if a.name.upper() != 'MEMORY.MD' and _do_contexto(a.parent.parent, permitidos)][:MEMORIAS_MAX]:
         try:
             texto = _sem_frontmatter(md.read_text(encoding='utf-8', errors='replace'))
         except OSError:
@@ -290,11 +320,15 @@ def shared_ai_history(
 
     # 2. Histórico recente do Claude Code (~/.claude/history.jsonl)
     claude_hist = home / '.claude' / 'history.jsonl'
-    if claude_hist.exists():
+    permitidos = _projetos_permitidos()
+    if claude_hist.exists() and permitidos:
+        from luzia.contextos import pasta_codificada
         entries = []
         for line in claude_hist.read_text(encoding='utf-8', errors='replace').splitlines()[-(HISTORICO_PROMPTS * 2):]:
             try:
                 d = json.loads(line)
+                if not d.get('project') or not _do_contexto(Path(pasta_codificada(str(d['project']))), permitidos):
+                    continue  # prompt de uma pasta fora do contexto (ou sem pasta): fica de fora
                 disp = (d.get('display') or '').strip()
                 proj = Path(d.get('project') or '').name
                 if disp and len(disp) > 5:

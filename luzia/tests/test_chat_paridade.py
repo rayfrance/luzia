@@ -118,12 +118,19 @@ def test_description_dos_comandos_entre_aspas(arquivo):
             assert '"' not in dica, f'{arquivo.name}: {dica}'
 
 
-def test_trajetoria_repassa_os_argumentos():
-    texto = (COMANDOS / 'trajetoria.md').read_text(encoding='utf-8')
-    assert '$ARGUMENTS' in texto and 'argument-hint' in texto
+@pytest.mark.parametrize('nome', ['trajetoria', 'identidade', 'leituras', 'acender-entrega'])
+def test_subcomandos_que_sairam_dos_comandos_continuam_na_cli(nome):
+    assert nome in cli.COMANDOS
 
 
-@pytest.mark.parametrize('nome', ['identidade', 'leituras', 'acender-entrega'])
-def test_comandos_novos_do_lote_a_tem_arquivo_de_comando(nome):
-    texto = (COMANDOS / f'{nome}.md').read_text(encoding='utf-8')
-    assert f'/lz.py" cli {nome}' in texto and 'LUZIA_BOTOES' in texto
+@pytest.mark.parametrize('arquivo', sorted(COMANDOS.glob('*.md')), ids=lambda p: p.name)
+def test_comando_do_chat_aponta_para_subcomando_existente(arquivo):
+    texto = arquivo.read_text(encoding='utf-8')
+    achado = re.search(r'/lz\.py" cli ([a-z-]+)', texto)
+    assert achado and achado.group(1) in cli.COMANDOS, arquivo.name
+    assert 'LUZIA_BOTOES' in texto or arquivo.stem == 'painel'
+
+
+def test_sao_oito_comandos_no_chat():
+    assert sorted(p.stem for p in COMANDOS.glob('*.md')) == sorted(
+        ['hoje', 'painel', 'centelhas', 'acender', 'converter', 'entregas', 'dossie', 'contexto'])

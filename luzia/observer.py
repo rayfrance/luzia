@@ -3,14 +3,14 @@
 Roda localmente, sem chamar o modelo, só nos repositórios autorizados (`private/observer.json`).
 
 - PostToolUse (edição de arquivo ou `git commit`): se o conceito de uma centelha aparece no que o agente escreveu, ela
-  acende como **luz refletida** (sem centelha que case, nasce uma do chat). Em foco (`ativo`), a Luzia oferece convertê-la.
-- UserPromptSubmit: se o conceito aparece no **seu prompt** (você dirigiu), a centelha vira **luz própria**.
+  acende como **acesa pelo agente** (sem centelha que case, nasce uma do chat). Em foco (`ativo`), a Luzia oferece convertê-la.
+- UserPromptSubmit: se o conceito aparece no **seu prompt** (você dirigiu), a centelha é acesa por você.
   Também oferece as centelhas que você mandou do painel (fila).
 - Cada centelha muda de luz uma vez só: sem teto nem limite de captação (regras em docs/luzia-ux.md).
 - Grava só o evento mascarado (horário, prisma, extensão, origem). Nunca o caminho, o código ou o texto do prompt.
 - Tudo vai para o banco (`lumen`, `sessao_evento`, `lampejo`) por `banco.gravar_ou_pendurar`, com espera curta: se o banco
   estiver ocupado, o evento fica em `pendentes.jsonl` e a próxima escrita o absorve. O hook nunca levanta nem trava a sessão.
-- SessionStart: se há algo a retomar (centelha convertendo, luz para converter, fila), uma linha no fim da 1ª resposta.
+- SessionStart: se há algo a retomar (centelha convertendo, centelhas acesas pelo agente, fila), uma linha no fim da 1ª resposta.
 - Modos do foco: `ativo` (em foco, com lampejos), `passivo` (em foco, em silêncio), `sob_demanda` (fora de foco).
 """
 
@@ -302,8 +302,8 @@ def _nova(prisma: str, termo: str, chave: str, prog: dict) -> dict:
 def reconhecer_em(texto: str, origem: str, sid: str, modo: str, ext: str, ferramenta: str, gaps: dict) -> list[dict]:
     """O reconhecimento do foco, uma só implementação (hooks e comando `foco`).
 
-    `origem` é 'prompt' (a pessoa dirigiu o conceito: a centelha vira luz própria) ou 'agente' (o agente aplicou: a
-    centelha apagada vira luz refletida). O texto casa com as palavras das centelhas de cada prisma; sem nenhuma que
+    `origem` é 'prompt' (a pessoa dirigiu o conceito: a centelha é acesa por você) ou 'agente' (o agente aplicou: a
+    centelha apagada passa a acesa pelo agente). O texto casa com as palavras das centelhas de cada prisma; sem nenhuma que
     case, o primeiro termo do prisma que aparece cria uma centelha do chat (uma por prisma por evento). Nada do texto
     é gravado. Devolve o que aconteceu por centelha: `skill`, `centelha`, `titulo`, `estado`, `lm`, `luz`, `novo`,
     `mudou` e `provisorio` (True se o banco estava ocupado e o resultado não foi confirmado).
@@ -361,36 +361,71 @@ def reconhecer_em(texto: str, origem: str, sid: str, modo: str, ext: str, ferram
     return achados
 
 
-def cartao_refletida(skill: str, titulo: str, centelha: str, lm: int, provisorio: bool = False) -> str:
+CODIGO = {'.py', '.js', '.ts', '.tsx', '.jsx', '.cs', '.java', '.go', '.rb', '.php', '.sql', '.cshtml', '.razor', '.vue',
+          '.kt', '.swift', '.rs', '.c', '.cpp', '.h', '.sh', '.ps1', '.html', '.css', '.scss', '.dart', '.scala', 'commit'}
+
+
+def emitir(evento: str, contexto: str = '', visivel: str = '', **extra) -> None:
+    """Uma saída de hook: `visivel` vai para a pessoa (systemMessage); `contexto`, só para o modelo."""
+    out: dict = {}
+    if visivel:
+        out['systemMessage'] = visivel
+    especifico = {k: v for k, v in extra.items() if v not in (None, '')}
+    if contexto:
+        especifico['additionalContext'] = contexto
+    if especifico:
+        out['hookSpecificOutput'] = {'hookEventName': evento, **especifico}
+    if out:
+        print(json.dumps(out, ensure_ascii=True))
+
+
+def _curto(skill: str) -> str:
+    return prismas.nome_curto(skill)
+
+
+def cartao_refletida(skill: str, titulo: str, centelha: str = '', lm: int = 0, provisorio: bool = False) -> str:
+    """Contexto ao modelo quando o agente aplica um conceito: o cartão vai no fim da resposta (o Stop mostra se faltar)."""
     curto = prismas.nome_curto(skill)
     if provisorio:  # banco ocupado: o resultado ainda não foi confirmado, então não convida a converter
-        return (f'[Luzia · em foco · luz refletida] O código que você (agente) acabou de escrever aplica "{titulo}" ({skill}). '
-                'A centelha acendeu como luz REFLETIDA para a pessoa, a confirmar (o banco estava ocupado). Termine a tarefa '
-                f'normalmente e, no FIM, em UMA linha, sem perguntas: "✦ Centelha da sessão · {curto} · {titulo} · refletida (a confirmar)"')
+        return (f'[Luzia · em foco · acesa pelo agente] O código que o agente acabou de escrever aplica "{titulo}" ({skill}). '
+                'A centelha foi acesa pelo agente, a confirmar (o banco estava ocupado). Termine a tarefa normalmente e, no '
+                f'FIM, em UMA linha, sem perguntas: "✦ Centelha da sessão · {curto} · {titulo} · acesa pelo agente (a confirmar)"')
     return (
-        f'[Luzia · em foco · luz refletida] O código que você (agente) acabou de escrever aplica "{titulo}" ({skill}). Quem aplicou foi '
-        f'o agente, então a centelha #{centelha} acendeu como luz REFLETIDA ({lm} lm para converter). Termine a tarefa normalmente. '
-        'Só no FIM da resposta, mostre em no máximo 3 linhas:\n'
-        f'✦ Centelha da sessão · {curto} · {titulo} · {lm} lm para converter\n'
+        f'[Luzia · em foco · acesa pelo agente] O código que o agente acabou de escrever aplica "{titulo}" ({skill}). Quem aplicou '
+        f'foi o agente: a centelha foi acesa pelo agente e soma {lm} lm à luz refletida do prisma, até a pessoa converter. '
+        'Termine a tarefa normalmente. Só no FIM da resposta, mostre em no máximo 3 linhas:\n'
+        f'✦ Luzia · centelha da sessão: "{titulo}" ({curto}) · acesa pelo agente · vale {lm} lm · /luzia:converter {titulo}\n'
         '<1 linha: onde o conceito aparece concretamente nesta mudança>\n'
-        '▸ Converter: você explica por que o agente fez assim, e a luz vira sua.\n'
+        '▸ Converter: você explica por que o agente fez assim, e a centelha passa a ser acesa por você.\n'
         'Depois, use AskUserQuestion com "Converter agora" e "Depois". Converter agora: rode '
-        f'`{CLI} fazer {centelha} --onde aqui` e siga o roteiro. Depois: nada a fazer (a centelha fica para converter).'
+        f'`{CLI} fazer "{titulo}" --onde aqui` e siga o roteiro. Depois: nada a fazer (a centelha continua acesa pelo agente).'
     )
+
+
+def _leitura_passiva(cfg: dict) -> bool:
+    return cfg.get('leitura', 'passiva') == 'passiva'
 
 
 @sem_quebrar
 def ao_enviar_prompt(event: dict, cfg: dict) -> None:
-    """UserPromptSubmit: luz própria quando você dirige o conceito; e a fila do painel."""
+    """UserPromptSubmit: sinal para a leitura (ou luz própria pela palavra, no modo antigo), a fila e os avisos."""
+    from luzia import leitura
     sid, modo = sessao_id(event), cfg.get('modo', 'ativo')
-    partes = []
+    partes, visiveis = [], []
     if modo != 'sob_demanda':
         gaps = lacunas(plano())
-        for r in reconhecer_em(event.get('prompt', ''), 'prompt', sid, modo, 'prompt', 'prompt', gaps):
-            if modo == 'ativo' and r['mudou'] and not r['provisorio']:
-                partes.append(f'[Luzia · em foco · luz própria] A pessoa DIRIGIU "{r["titulo"]}" ({r["skill"]}) neste pedido: a centelha '
-                              f'#{r["centelha"]} virou luz própria (+{r["lm"]} lm). Responda normalmente e, no FIM, em UMA linha: '
-                              f'"✦ Luzia · {prismas.nome_curto(r["skill"])}: você dirigiu {r["titulo"]} · +{r["lm"]} lm de luz própria"')
+        if _leitura_passiva(cfg):
+            texto = event.get('prompt', '')
+            st = leitura.estado(sid)
+            if detectar(texto, gaps) or any(p.get('mostrada') for p in st.get('perguntas') or []):
+                leitura.anotar_sinal(sid, 'prompt', event.get('transcript_path', ''))
+        else:
+            for r in reconhecer_em(event.get('prompt', ''), 'prompt', sid, modo, 'prompt', 'prompt', gaps):
+                if modo == 'ativo' and r['mudou'] and not r['provisorio']:
+                    visiveis.append(f'✦ A centelha {r["titulo"]} foi acesa por você · +{r["lm"]} lm na sua luz própria')
+                    partes.append(f'[Luzia · em foco · acesa por você] A pessoa DIRIGIU "{r["titulo"]}" ({r["skill"]}) neste pedido: a '
+                                  f'centelha foi acesa por ela (+{r["lm"]} lm na luz própria). Ela já vê o aviso; responda normalmente.')
+        visiveis += leitura.avisos_para_mostrar(sid)
     try:  # espera curta: o hook não pode travar a sessão; sem a fila, o resto do aviso sai igual
         pend = [f for f in acoes.fila(banco.ESPERA_CURTA_MS) if sid not in f.get('oferecida_em', [])]
     except Exception as e:
@@ -398,34 +433,38 @@ def ao_enviar_prompt(event: dict, cfg: dict) -> None:
         pend = []
     if pend:
         item = pend[0]
+        titulo = item.get('titulo', '')
         try:
             acoes.marcar_oferecida(item['id'], sid, banco.ESPERA_CURTA_MS)
-        except Exception as e:  # o aviso sai mesmo se o banco estiver ocupado; o erro fica registrado
+        except Exception as e:
             arquivos.registrar_erro('observer fila', e)
-        partes.append(
-            f'[Luzia · fila] A pessoa enviou do painel a centelha #{item["id"]} ("{item.get("titulo", "")}"). Responda primeiro ao '
-            'que ela pediu. No FIM, em uma linha começando com "✦ Luzia:", lembre a centelha e use AskUserQuestion com '
-            '"Abrir em sessão nova", "Fazer aqui" e "Depois". Sessão nova: rode '
-            f"`{CLI} prompt {item['id']} --onde 'sessão nova'` e abra uma sessão/agente novo com esse texto pela ferramenta do seu "
-            f'harness (se não houver, faça aqui). Fazer aqui: rode `{CLI} fazer {item["id"]} --onde aqui` e siga o roteiro.'
-        )
+        visiveis.append(f'✦ Luzia: a centelha "{titulo}" que você separou no painel está esperando. '
+                        f'Para praticar agora: /luzia:converter {titulo}')
+        partes.append(f'[Luzia · fila] A pessoa separou no painel a centelha "{titulo}" para praticar. Ela já vê o aviso. '
+                      f'Se ela pedir para praticar agora, rode `{CLI} fazer "{titulo}" --onde aqui` e siga o roteiro.')
     try:  # pedidos do painel que precisam do modelo do agente: anuncia cada um uma vez
         for ped in agente.pendentes():
             if ped.get('origem') == 'painel' and not ped.get('anunciado_em'):
                 partes.append(
-                    f'[Luzia · pedido ao modelo] A pessoa pediu pelo painel algo que precisa do seu modelo (pedido {ped["id"]}, '
-                    f'{ped.get("rotulo", "")}). Responda primeiro ao que ela disse; no fim, rode `{CLI} pendentes` e siga o bloco '
+                    f'[Luzia · pedido ao modelo] A pessoa pediu pelo painel algo que precisa do modelo da sessão '
+                    f'(pedido {ped["id"]}, {ped.get("rotulo", "")}). Depois de responder ao que ela disse, rode `{CLI} pendentes` e siga o bloco '
                     'LUZIA_AGENTE.')
                 agente.marcar_anunciado(ped['id'])
     except Exception as e:
         arquivos.registrar_erro('observer pedido ao modelo', e)
-    if partes:
-        saida('UserPromptSubmit', '\n'.join(partes))
+    st = leitura.estado(sid)
+    if st.get('leitura_pendente') and not st.get('leitura_pedida_ao_chat'):
+        leitura.atualizar(sid, leitura_pedida_ao_chat=leitura.agora())
+        partes.append(f'[Luzia · leitura da sessão] A leitura em segundo plano não rodou ({st.get("leitura_erro", "")}). '
+                      f'Depois de responder, rode `{CLI} ler-sessao {sid} --pelo-agente` e siga o bloco LUZIA_AGENTE.')
+    if partes or visiveis:
+        emitir('UserPromptSubmit', '\n'.join(partes), '\n'.join(visiveis))
 
 
 @sem_quebrar
 def ao_usar_ferramenta(event: dict, cfg: dict) -> None:
-    """PostToolUse: luz refletida quando o agente aplica um conceito da sua trajetória."""
+    """PostToolUse: luz refletida quando o agente aplica um conceito da sua trajetória, só em código."""
+    from luzia import leitura
     modo = cfg.get('modo', 'ativo')
     if modo == 'sob_demanda':
         return
@@ -440,47 +479,210 @@ def ao_usar_ferramenta(event: dict, cfg: dict) -> None:
         edits = ' '.join(e.get('new_string', '') for e in ti.get('edits', []) if isinstance(e, dict))
         texto = ' '.join([ti.get('content', ''), ti.get('new_string', ''), edits])
         ext = Path(caminho).suffix.lower() or 'arquivo'
-    gaps = lacunas(plano())
-    achados = [r for r in reconhecer_em(texto, 'agente', sessao_id(event), modo, ext, tool, gaps) if r['mudou']]
-    if modo != 'ativo' or not achados:
+    if ext not in CODIGO:  # .md, .json, .txt: o agente escrever o termo num documento não é aplicar o conceito
         return
-    r = max(achados, key=lambda x: x['lm'])  # um cartão por mudança: a centelha que mais vale converter
-    saida('PostToolUse', cartao_refletida(r['skill'], r['titulo'], r['centelha'], r['lm'], provisorio=r['provisorio']))
+    sid = sessao_id(event)
+    gaps = lacunas(plano())
+    achados = [r for r in reconhecer_em(texto, 'agente', sid, modo, ext, tool, gaps) if r['mudou']]
+    if not achados:
+        return
+    leitura.anotar_sinal(sid, 'agente', event.get('transcript_path', ''))
+    r = max(achados, key=lambda x: x['lm'])
+    if modo == 'ativo':
+        st = leitura.estado(sid)
+        cartoes = [c for c in st.get('cartoes') or [] if c.get('centelha') != r['centelha']]
+        cartoes.append({'centelha': r['centelha'], 'titulo': r['titulo'], 'prisma': r['skill'], 'lm': r['lm']})
+        leitura.atualizar(sid, cartoes=cartoes[-3:])
+        emitir('PostToolUse', cartao_refletida(r['skill'], r['titulo'], r['centelha'], r['lm'], provisorio=r['provisorio']))
+
+
+@sem_quebrar
+def ao_terminar_resposta(event: dict, cfg: dict) -> None:
+    """Stop: o cartão visível da centelha da sessão e a pergunta da leitura; dispara a leitura em segundo plano."""
+    from luzia import leitura
+    sid = sessao_id(event)
+    if event.get('transcript_path'):
+        leitura.atualizar(sid, transcript=event['transcript_path'])
+    linhas = []
+    if cfg.get('modo', 'ativo') == 'ativo':
+        st = leitura.estado(sid)
+        ja_mostrou = 'Centelha da sessão' in str(event.get('last_assistant_message') or '')
+        for c in ([] if ja_mostrou else (st.get('cartoes') or [])[-1:]):
+            linhas.append(f'✦ Centelha da sessão · {_curto(c["prisma"])} · {c["titulo"]} · acesa pelo agente · {c["lm"]} lm para '
+                          f'converter: /luzia:converter {c["titulo"]}')
+        leitura.atualizar(sid, cartoes=[])
+        linhas += leitura.avisos_para_mostrar(sid)
+    try:
+        leitura.disparar(sid)
+    except Exception as e:
+        arquivos.registrar_erro('observer leitura', e)
+    if linhas:
+        emitir('Stop', visivel='\n'.join(linhas[:3]))
+
+
+@sem_quebrar
+def antes_de_compactar(event: dict, cfg: dict) -> None:
+    """PreCompact: a conversão em andamento sobrevive ao resumo; a leitura final roda antes."""
+    from luzia import leitura
+    sid = sessao_id(event)
+    try:
+        leitura.disparar(sid, forcar=True)
+    except Exception as e:
+        arquivos.registrar_erro('observer leitura', e)
+    andamento = jogo.convertendo(banco.ESPERA_CURTA_MS)
+    if andamento:
+        print(f'Preserve no resumo: a pessoa está praticando com a Luzia a centelha "{andamento[0].get("titulo", "")}". '
+              f'Para continuar depois do resumo, rode `{CLI} fazer "{andamento[0].get("titulo", "")}" --onde aqui`.')
+
+
+@sem_quebrar
+def ao_encerrar(event: dict, cfg: dict) -> None:
+    from luzia import leitura
+    sid = sessao_id(event)
+    leitura.atualizar(sid, fim=leitura.agora(), motivo_fim=str(event.get('reason') or ''))
+    leitura.disparar(sid, forcar=True)
+
+
+@sem_quebrar
+def ao_falhar_ferramenta(event: dict, cfg: dict) -> None:
+    """PostToolUseFailure (Bash): o mesmo erro duas vezes vira um convite a entender a causa (uma vez por erro)."""
+    from luzia import leitura
+    if event.get('tool_name') not in ('Bash', 'PowerShell') or event.get('is_interrupt'):
+        return
+    erro = str(event.get('error') or '')
+    linhas = [l.strip() for l in erro.splitlines() if l.strip() and not l.startswith('Exit code')]
+    if not linhas:
+        return
+    chave = hashlib.sha1(re.sub(r'\d+', '#', linhas[-1])[:200].encode('utf-8')).hexdigest()[:10]
+    sid = sessao_id(event)
+    st = leitura.estado(sid)
+    erros = st.get('erros') or {}
+    erros[chave] = int(erros.get(chave) or 0) + 1
+    leitura.atualizar(sid, erros=erros)
+    if erros[chave] == 2 and cfg.get('modo', 'ativo') == 'ativo':
+        leitura.anotar_sinal(sid, 'erro', event.get('transcript_path', ''))
+        emitir('PostToolUseFailure',
+               '[Luzia] O mesmo erro apareceu duas vezes nesta sessão. Antes de tentar de novo, explique em uma frase a causa '
+               'provável, para a pessoa entender o que está acontecendo.',
+               '✦ Luzia: o mesmo erro apareceu duas vezes. Entender a causa antes de corrigir é o que fica com você.')
+
+
+@sem_quebrar
+def na_espera(event: dict, cfg: dict) -> None:
+    """SubagentStart / TaskCreated: enquanto o agente trabalha, sugere tornar própria uma centelha (a cada 20 min)."""
+    from luzia import leitura
+    if cfg.get('modo', 'ativo') != 'ativo':
+        return
+    sid = sessao_id(event)
+    st = leitura.estado(sid)
+    ultimo = st.get('espera_aviso_em')
+    if ultimo:
+        try:
+            if datetime.now() - datetime.fromisoformat(ultimo) < __import__('datetime').timedelta(minutes=leitura.ESPERA_ENTRE_AVISOS_MIN):
+                return
+        except ValueError:
+            pass
+    with trajetoria.abrir(banco.ESPERA_CURTA_MS) as con:
+        refletidas = jogo.avancos(con, estado='refletida', historico=False)
+    if not refletidas:
+        return
+    f = max(refletidas, key=lambda x: int(x.get('valor_lm') or 0))
+    leitura.atualizar(sid, espera_aviso_em=leitura.agora())
+    emitir(event.get('hook_event_name', 'SubagentStart'),
+           visivel=f'✦ Luzia: enquanto o agente trabalha, que tal tornar própria "{f.get("titulo", "")}" '
+                   f'({_curto(f.get("skill_plano") or f.get("skill") or "")}, vale {f.get("valor_lm")} lm)? '
+                   f'Abra pelo painel ou rode /luzia:converter {f.get("titulo", "")} numa sessão nova.')
+
+
+def _diagnostico_rapido() -> list[str]:
+    """Só o que impede a Luzia de funcionar, com o conserto. Vazio quando está tudo bem."""
+    import shutil
+    faltas = []
+    if not shutil.which('claude'):
+        faltas.append('o comando `claude` não está no PATH do terminal: a leitura da sessão fica para o chat')
+    try:
+        with trajetoria.abrir(banco.ESPERA_CURTA_MS) as con:
+            con.execute('SELECT 1 FROM avanco LIMIT 1')
+    except Exception:
+        faltas.append('o banco da Luzia não abriu agora: rode /luzia:hoje para ver o detalhe')
+    return faltas
 
 
 @sem_quebrar
 def ao_iniciar_sessao(event: dict, cfg: dict) -> None:
-    """SessionStart: lembra o que dá para retomar, sem interromper. Em silêncio (passivo) e fora de foco, nada."""
-    if cfg.get('modo', 'ativo') in ('sob_demanda', 'passivo'):  # "em silêncio" só muda a luz no banco
+    """SessionStart: contexto (visível), título da sessão aberta pelo painel, boas-vindas, check e o que retomar."""
+    from luzia import contextos, leitura
+    sid = sessao_id(event)
+    fonte = event.get('source', 'startup')
+    dados = {'cwd': event.get('cwd', ''), 'transcript': event.get('transcript_path', '')}
+    if event.get('model'):
+        dados['modelo'] = event['model']
+    if fonte in ('startup', 'clear'):
+        dados['inicio'] = leitura.agora()
+    leitura.atualizar(sid, **dados)
+    ctx = contextos.do_cwd(event.get('cwd', '')) if contextos.existe() else None
+    visivel, partes, titulo = [], [], None
+    nome_ctx = f"{ctx['nome']} ({contextos.TIPOS.get(ctx.get('tipo'), '')})" if ctx else ''
+    abrir = read_json(PRIVATE / 'abrir_sessao.json', {})
+    if fonte == 'startup' and abrir.get('titulo') and abrir.get('quando'):
+        try:
+            recente = (datetime.now() - datetime.fromisoformat(abrir['quando'])).total_seconds() < 600
+        except ValueError:
+            recente = False
+        if recente and not event.get('session_title'):
+            titulo = f"Luzia · {abrir['titulo']}"[:80]
+            arquivos.gravar_json(PRIVATE / 'abrir_sessao.json', {})
+    if fonte == 'compact':
+        andamento = jogo.convertendo(banco.ESPERA_CURTA_MS)
+        if andamento:
+            partes.append(f'[Luzia] A pessoa estava praticando a centelha "{andamento[0].get("titulo", "")}". Para continuar, '
+                          f'rode `{CLI} fazer "{andamento[0].get("titulo", "")}" --onde aqui`.')
+        emitir('SessionStart', '\n'.join(partes))
         return
+    faltas = _diagnostico_rapido()
+    if faltas:
+        visivel.append('✦ Luzia · atenção: ' + '; '.join(faltas) + '.')
     plan = plano()
-    if not plan:
+    if not plan:  # primeira sessão do contexto: boas-vindas e triagem ali mesmo
+        visivel.insert(0, f'✦ Luzia{" · " + nome_ctx if nome_ctx else ""}: ainda não conheço a sua meta neste contexto. '
+                          'Diga "Luzia, vamos começar" para a triagem (uns 10 min).')
+        partes.append(f'[Luzia · primeira sessão] A trajetória deste contexto ainda não existe. Se a pessoa disser que quer '
+                      f'começar, conduza a triagem: rode `{CLI} triagem` e siga o roteiro que ele imprime.')
+        emitir('SessionStart', '\n'.join(partes), '\n'.join(visivel), sessionTitle=titulo)
+        return
+    if cfg.get('modo', 'ativo') in ('sob_demanda', 'passivo'):
+        if titulo or visivel:
+            emitir('SessionStart', visivel='\n'.join(visivel), sessionTitle=titulo)
         return
     andamento = jogo.convertendo(banco.ESPERA_CURTA_MS)
     t = jogo.luz(plan, espera_ms=banco.ESPERA_CURTA_MS)
-    para_converter = t['n_converter'] - len(andamento)
+    refletidas = t['n_converter'] - len(andamento)
     try:
         fila = acoes.fila(banco.ESPERA_CURTA_MS)
     except Exception as e:
         arquivos.registrar_erro('observer fila', e)
         fila = []
-    partes = []
+    resumo = []
     if andamento:
-        partes.append(f'centelha convertendo: "{andamento[0].get("titulo", "")}"')
-    if para_converter > 0:
-        partes.append(f"{para_converter} {'centelha' if para_converter == 1 else 'centelhas'} de luz refletida para converter")
+        resumo.append(f'praticando "{andamento[0].get("titulo", "")}"')
     if fila:
-        partes.append(f"{len(fila)} {'centelha' if len(fila) == 1 else 'centelhas'} na fila do painel")
-    if partes:
-        saida('SessionStart', f"[Luzia · em foco · início] {'; '.join(partes)}. Não interrompa o que a pessoa pedir. No FIM da sua "
-                              'primeira resposta, em UMA linha: "✦ Luzia (em foco): <resumo curto disso> · /luzia:hoje para continuar."')
-        return
-    apagadas = sum(p['n_apagada'] for p in t['prismas'])
-    if apagadas and not t['propria']:  # logo depois da triagem: só centelhas apagadas e nenhuma luz própria ainda
-        frase = f"{apagadas} {'centelha' if apagadas == 1 else 'centelhas'} na sua meta para acender"
-        saida('SessionStart', f'[Luzia · em foco · início] A trajetória está pronta e ainda não há luz própria: {frase}. Não interrompa '
-                              'o que a pessoa pedir. No FIM da sua primeira resposta, em UMA linha, exatamente assim: '
-                              f'"✦ Luzia (em foco): {frase} · /luzia:hoje para começar."')
+        resumo.append(f'"{fila[0].get("titulo", "")}" esperando no painel')
+    if refletidas > 0:
+        resumo.append(f"{refletidas} {'centelha acesa' if refletidas == 1 else 'centelhas acesas'} pelo agente")
+    linha = f'✦ Luzia{" · " + nome_ctx if nome_ctx else ""}'
+    linha += (': ' + '; '.join(resumo) + ' · /luzia:hoje') if resumo else ': acompanhando esta sessão.'
+    visivel.insert(0, linha)
+    contexto = ''
+    if resumo:
+        contexto = f"[Luzia · em foco · início] {'; '.join(resumo)}. A pessoa já vê este aviso. Não interrompa o que ela pedir."
+    else:
+        apagadas = sum(p['n_apagada'] for p in t['prismas'])
+        if apagadas and not t['propria']:  # logo depois da triagem: só centelhas por acender e nenhuma da pessoa ainda
+            frase = f"{apagadas} {'centelha' if apagadas == 1 else 'centelhas'} na sua meta para acender"
+            visivel[0] = f'✦ Luzia{" · " + nome_ctx if nome_ctx else ""}: {frase} · /luzia:hoje para começar.'
+            contexto = ('[Luzia · em foco · início] A trajetória está pronta e ainda não há centelhas da pessoa. No FIM da sua '
+                        f'primeira resposta, em UMA linha, exatamente assim: "✦ Luzia (em foco): {frase} · /luzia:hoje para começar."')
+    emitir('SessionStart', contexto, '\n'.join(visivel), sessionTitle=titulo)
 
 
 def main(bruto: bytes | None = None) -> None:
@@ -496,15 +698,14 @@ def main(bruto: bytes | None = None) -> None:
     cfg = read_json(CFG, {'modo': 'ativo', 'autorizados': []})
     if not authorized(event.get('cwd', ''), cfg):
         return
+    nome = event.get('hook_event_name')
+    tratar = {'UserPromptSubmit': ao_enviar_prompt, 'SessionStart': ao_iniciar_sessao, 'Stop': ao_terminar_resposta,
+              'PreCompact': antes_de_compactar, 'SessionEnd': ao_encerrar, 'PostToolUseFailure': ao_falhar_ferramenta,
+              'SubagentStart': na_espera, 'TaskCreated': na_espera}.get(nome, ao_usar_ferramenta)
     try:
-        if event.get('hook_event_name') == 'UserPromptSubmit':
-            ao_enviar_prompt(event, cfg)
-        elif event.get('hook_event_name') == 'SessionStart':
-            ao_iniciar_sessao(event, cfg)
-        else:
-            ao_usar_ferramenta(event, cfg)
+        tratar(event, cfg)
     except Exception as e:  # o observador nunca deve atrapalhar a sessão, mas o erro fica registrado
-        arquivos.registrar_erro(f"observer {event.get('hook_event_name', '')}", e)
+        arquivos.registrar_erro(f"observer {nome or ''}", e)
 
 
 if __name__ == '__main__':

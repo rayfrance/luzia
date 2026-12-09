@@ -65,6 +65,11 @@ def carregar_env() -> None:
 
 
 def config() -> dict:
+    """0.6: a Luzia usa só o modelo da sessão do Claude Code. Um `modelo.json` com provedor por chave é ignorado.
+
+    Os provedores por chave ficam só para a suíte antiga (`LUZIA_PROVEDOR_TESTE`), até saírem do código."""
+    if not os.environ.get('LUZIA_PROVEDOR_TESTE'):
+        return dict(PADRAO)
     try:
         cfg = {**PADRAO, **json.loads(CFG.read_text(encoding='utf-8'))}
     except Exception:
@@ -83,6 +88,8 @@ def _gravar_chave(nome: str, valor: str) -> None:
 
 
 def salvar(provedor: str, modelo: str, base_url: str = '', chave: str = '') -> dict:
+    if provedor != 'agente' and not os.environ.get('LUZIA_PROVEDOR_TESTE'):
+        raise ValueError('a Luzia usa só o modelo da sua sessão do Claude Code, sem chave nem outro provedor')
     if provedor not in PROVEDORES:
         raise ValueError('provedor inválido')
     if not NOME_OK.match(modelo or ''):

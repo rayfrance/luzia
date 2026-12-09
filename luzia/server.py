@@ -56,7 +56,7 @@ ROTAS_GET = ('/api/estado', '/api/sessao', '/api/avancos', '/api/entrega')
 ROTAS_POST = ('/api/pedido', '/api/leituras', '/api/identidade',
               '/api/entrega/acender', '/api/entregas/ampliar', '/api/modo', '/api/agente', '/api/enviar', '/api/modelo',
               '/api/modelo/testar', '/api/descartar', '/api/restaurar', '/api/acender', '/api/trecho',
-              '/api/iniciar', '/api/converter', '/api/confirmar', '/api/privacidade', '/api/tutorial')
+              '/api/iniciar', '/api/converter', '/api/confirmar', '/api/privacidade', '/api/tutorial', '/api/abrir', '/api/abrir-em', '/api/nao-e-minha')
 TUTORIAL = 'tutorial_visto_em'  # perfil: quando a pessoa terminou ou pulou o tutorial de primeiro uso do painel
 PORTARIA = acesso.Portaria()  # links e sessões no banco privado; só o limite de links errados fica em memória
 COOKIE_ATTRS = 'HttpOnly; SameSite=Strict; Path=/'  # sem Secure: o painel é http://127.0.0.1
@@ -122,9 +122,34 @@ def proxima(lista: list[dict]) -> dict | None:
     return pend[0] if pend else None
 
 
+def pasta_do_contexto() -> str:
+    """Onde abrir a sessão nova: a primeira pasta do contexto do painel; sem contextos, o repositório configurado."""
+    from . import contextos
+    cid = os.environ.get('LUZIA_CONTEXTO', '')
+    c = contextos.por_id(cid) if cid else None
+    pastas = [p for p in (c or {}).get('pastas') or [] if Path(p).is_dir()]
+    return pastas[0] if pastas else repo_cwd()
+
+
+def contexto_atual() -> dict | None:
+    """O contexto do painel (nome, tipo, pastas pelo nome) e os outros, só pelo nome: nenhum dado deles vem junto."""
+    from . import contextos
+    c = contextos.por_id(os.environ.get('LUZIA_CONTEXTO', '')) if os.environ.get('LUZIA_CONTEXTO') else None
+    if not c:
+        return None
+    return {'nome': c['nome'], 'tipo': contextos.TIPOS.get(c.get('tipo'), c.get('tipo')),
+            'pastas': [Path(p).name for p in c.get('pastas') or []], 'isolamento': c.get('isolamento', 'livre'),
+            'outros': [{'nome': o['nome'], 'tipo': contextos.TIPOS.get(o.get('tipo'), '')} for o in contextos.lista()
+                       if o['id'] != c['id']]}
+
+
+def onde_abrir() -> str:
+    return 'terminal' if pipeline.read_json(pipeline.OBSERVER_CFG, {}).get('abrir_em') == 'terminal' else 'desktop'
+
+
 def _enriquecer_avanco(a: dict, cwd: str) -> dict:
-    a['link'] = acoes.deep_link(a['id'], cwd)
-    a['comando'] = f"/luzia:fazer {a['id']}"
+    a['link'] = acoes.deep_link(a['id'], cwd, a.get('titulo', ''), onde_abrir())
+    a['comando'] = f"/luzia:converter {a.get('titulo', '')}"
     a['prompt_completo'] = acoes.prompt_completo(a)
     return a
 
@@ -153,7 +178,7 @@ def _centelha_painel(a: dict, dia: str, na_fila: set[str]) -> dict:
         'estado': estado,
         'rotulo': jogo.ROTULO_ESTADO.get(estado, estado),
         'origem': a.get('origem') or '',
-        'onde': a.get('onde') or '',
+        'onde': re.sub(r'\s*·\s*\.[A-Za-z0-9]+$', '', str(a.get('onde') or '')),  # sem a extensão do arquivo
         'tipo': a.get('tipo') or '',
         'min': a.get('duracao_min'),
         'guia': _guia(a),
@@ -188,7 +213,7 @@ def estado() -> dict:
     if not plan:
         # antes da triagem: o painel abre os primeiros passos e já deixa configurar o modelo
         return {'vazio': True, 'modelo': modelo.status(), 'modelo_pronto': modelo.pronto(), 'lumens': []}
-    cwd = repo_cwd()
+    cwd = pasta_do_contexto()
     try:
         pend_agente = len(agente.pendentes())
     except Exception:
@@ -335,6 +360,8 @@ def estado() -> dict:
         'modo': modo_atual,
         'modo_nome': modo_nome,
         'tutorial_visto': tutorial_visto,
+        'contexto': contexto_atual(),
+        'abrir_em': onde_abrir(),
         'foco_opcoes': observer.NOMES_FOCO,
         'privacidade': {'mascarar_modelo': pipeline.mascarar_modelo(), 'termos': pipeline.termos_configurados()},
         'agente': pipeline.read_json(pipeline.OBSERVER_CFG, {}).get('agente', 'claude-code'),
@@ -527,7 +554,7 @@ class Handler(BaseHTTPRequestHandler):
                 pri_raw = (qs.get('prisma') or qs.get('skill') or [''])[0] or None
                 pri_f = jogo.skill_de(pri_raw, plan) if pri_raw else None
                 tip_f = (qs.get('tipo') or [''])[0] or None
-                cwd = repo_cwd()
+                cwd = pasta_do_contexto()
                 with trajetoria.abrir() as con:
                     itens = [_enriquecer_avanco(a, cwd) for a in jogo.avancos(con, estado=est_f, prisma=pri_f, tipo=tip_f)]
                 return self._json({'avancos': itens})
@@ -541,7 +568,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 plan = pipeline.load_state().get('plano', {})
                 jogo.sincronizar(plan)
-                cwd = repo_cwd()
+                cwd = pasta_do_contexto()
                 with trajetoria.abrir() as con:
                     det = entregas.detalhe(con, int(eid_str))
                 if not det:
@@ -735,6 +762,35 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({'erro': 'agente inválido'}, 400)
             cfg = pipeline.read_json(pipeline.OBSERVER_CFG, {})
             cfg['agente'] = qual
+            arquivos.gravar_json(pipeline.OBSERVER_CFG, cfg)
+            return self._json({'ok': True})
+
+        if path == '/api/abrir':  # abrir no Claude Code: sessão nova com o pedido pronto (a centelha muda quando a conversa começa)
+            a = acoes.find(pipeline.load_state().get('plano', {}), str(dados.get('id', '')))
+            if not a:
+                return self._json({'erro': 'centelha não encontrada'}, 404)
+            arquivos.gravar_json(arquivos.PRIVATE / 'abrir_sessao.json',
+                                 {'titulo': a.get('titulo', ''), 'quando': datetime.now().isoformat(timespec='seconds')})
+            return self._json({'ok': True, 'link': acoes.deep_link(a['id'], pasta_do_contexto(), a.get('titulo', ''), onde_abrir()),
+                               'comando': f"/luzia:converter {a.get('titulo', '')}"})
+
+        if path == '/api/nao-e-minha':
+            a = acoes.find(pipeline.load_state().get('plano', {}), str(dados.get('id', '')))
+            if not a:
+                return self._json({'erro': 'centelha não encontrada'}, 404)
+            r = jogo.nao_e_minha(a['id'])
+            if not r:
+                return self._json({'erro': 'esta centelha não é sua agora'}, 400)
+            if r.get('erro'):
+                return self._json({'erro': r['erro']}, 400)
+            return self._json({'ok': True})
+
+        if path == '/api/abrir-em':
+            qual = str(dados.get('onde', ''))
+            if qual not in ('desktop', 'terminal'):
+                return self._json({'erro': 'escolha desktop ou terminal'}, 400)
+            cfg = pipeline.read_json(pipeline.OBSERVER_CFG, {})
+            cfg['abrir_em'] = qual
             arquivos.gravar_json(pipeline.OBSERVER_CFG, cfg)
             return self._json({'ok': True})
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 from datetime import datetime
 
@@ -185,16 +186,45 @@ def derivadas(plan: dict) -> list[dict]:
     return out  # as ações guardadas já são avanços no banco: o catálogo as mantém
 
 
+def _norm(texto: str) -> str:
+    import unicodedata
+    t = unicodedata.normalize('NFKD', str(texto or '')).encode('ascii', 'ignore').decode().lower()
+    return ' '.join(re.findall(r'[a-z0-9#+.]+', t))
+
+
+def procurar(plan: dict, texto: str, descartados: bool = True) -> list[dict]:
+    """Centelhas pelo título (ou um pedaço dele), sem acento e sem caixa. O id continua aceito, por compatibilidade."""
+    alvo = str(texto or '').strip().strip('"' + "'").lstrip('#')
+    if not alvo:
+        return []
+    lista = todas(plan, descartados=descartados)
+    por_id = [a for a in lista if a['id'] == alvo.lower()]
+    if por_id:
+        return por_id
+    n = _norm(alvo)
+    exatas = [a for a in lista if _norm(a.get('titulo', '')) == n]
+    if exatas:
+        return exatas
+    palavras = n.split()
+    return [a for a in lista if palavras and all(p in _norm(a.get('titulo', '')) for p in palavras)]
+
+
 def find(plan: dict, acao_id: str) -> dict | None:
-    acao_id = acao_id.lstrip('#').lower()
-    return next((a for a in todas(plan, descartados=True) if a['id'] == acao_id), None)
+    achadas = procurar(plan, acao_id)
+    return achadas[0] if len(achadas) == 1 else None
 
 
-def deep_link(acao_id: str, cwd: str) -> str:
-    """Claude Code em terminal (claude-cli://): abre uma sessão com /luzia:fazer <id> pronto para Enter."""
+def deep_link(acao_id: str, cwd: str, titulo: str = '', onde: str = 'desktop') -> str:
+    """Abre uma sessão nova do Claude Code com `/luzia:converter <título>` pronto para Enter.
+
+    `desktop`: claude://code/new?q=&folder= (o app pede para confirmar a pasta); `terminal`: claude-cli://open?q=&cwd=.
+    """
     from urllib.parse import quote  # import tardio: só o link de abrir sessão usa
 
-    return f'claude-cli://open?cwd={quote(cwd, safe="")}&q={quote(f"/luzia:fazer {acao_id}", safe="")}'
+    pedido = f"/luzia:converter {titulo or acao_id}"[:300]
+    if onde == 'terminal':
+        return f'claude-cli://open?cwd={quote(cwd, safe="")}&q={quote(pedido, safe="")}'
+    return f'claude://code/new?q={quote(pedido, safe="")}&folder={quote(cwd, safe="")}'
 
 
 RUBRICA_TXT = ('0 = não explicou · 1 = descreveu o que o código faz · 2 = explicou o porquê da decisão · '
@@ -210,7 +240,7 @@ def prompt_completo(a: dict) -> str:
     """Prompt autossuficiente: funciona colado em qualquer agente (Claude, Codex, Cursor, Antigravity...)."""
     como = '\n'.join(f'{i}. {p}' for i, p in enumerate(a.get('como', []), 1))
     return (
-        f"Você vai agir como a Luzia, minha líder técnica de carreira, na ação #{a['id']}: "
+        f"Você vai agir como a Luzia, minha líder técnica de carreira, na centelha "
         f"\"{a.get('titulo', '')}\" ({a.get('tipo', '')} · {a.get('skill', '')} · ~{a.get('duracao_min', '?')} min).\n"
         f"Por quê: {a.get('por_que', '')}\n"
         f"Conceitos: {', '.join(a.get('conceitos', []))}\n"
@@ -220,7 +250,7 @@ def prompt_completo(a: dict) -> str:
         'Regras: faça UMA pergunta por vez e espere minha resposta; não faça o trabalho no meu lugar; '
         'se precisar mostrar código do repositório, mostre só o essencial.\n'
         f'No fim, avalie minha resposta pela rubrica 0-4 ({RUBRICA_TXT}). Nota 3 ou 4 confirma o meu entendimento; '
-        'só então eu dou o sim e a centelha vira luz própria. Diga a nota com um ponto forte e '
+        'só então eu dou o sim e a centelha passa a ser minha. Diga a nota com um ponto forte e '
         'um próximo passo, e registre a evidência rodando no terminal:\n'
         + comando_registrar(a['id'])
     )

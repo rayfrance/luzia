@@ -73,7 +73,7 @@ def test_cartao_mostra_a_centelha_e_o_lm_para_converter(privado, capsys):
     observer.ao_usar_ferramenta(evento, cfg)
     saida = json.loads(capsys.readouterr().out)['hookSpecificOutput']['additionalContext']
     cid, lm = _consulta("SELECT id, valor_lm FROM avanco WHERE origem = 'chat'")[0]
-    assert f'#{cid}' in saida and f'{lm} lm para converter' in saida and 'Converter agora' in saida
+    assert f'#{cid}' not in saida and 'Aggregate' in saida and f'vale {lm} lm' in saida and 'acesa pelo agente' in saida and 'Converter agora' in saida
     assert 'Pedido.cs' not in saida.split('[Luzia')[0]
 
 
@@ -102,7 +102,7 @@ def test_um_cartao_por_mudanca_com_a_centelha_que_mais_vale(privado, capsys):
     saida = json.loads(capsys.readouterr().out)['hookSpecificOutput']['additionalContext']
     chat = _consulta("SELECT prisma, valor_lm FROM avanco WHERE origem = 'chat' ORDER BY valor_lm DESC")
     assert {r['prisma'] for r in chat} == {DDD, TESTES}  # as duas acenderam
-    assert saida.count('✦ Centelha da sessão') == 1 and f'{chat[0]["valor_lm"]} lm para converter' in saida
+    assert saida.count('✦ Luzia · centelha da sessão') == 1 and f'vale {chat[0]["valor_lm"]} lm' in saida
 
 
 # ------------------------------------------------------------------ B3 · palavras do banco

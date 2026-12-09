@@ -2,6 +2,24 @@
 
 Decidido com a Rayane em 12/11/2026 (persistência, trajetória, prismas e leituras com base adicionadas após a revisão do mesmo dia). A metáfora é a tese: o código que o agente produz e você não domina é **luz refletida**; quando você explica, decide e defende, a luz passa a ser **própria**. O modelo atual (centelhas e conversão, 18/11/2026) está em `docs/specs/2026-11-18-centelhas-conversao.md`.
 
+## 0.6 · centelha é a unidade, luz é a medida (09/12/2026)
+
+Decidido com a Rayane depois do teste do painel: a tela misturava "luz refletida para converter · 25 centelhas" e "a centelha vira luz própria", e não dava para saber se luz e centelha eram a mesma coisa.
+
+| termo | o que é | não usar |
+|:--|:--|:--|
+| **centelha** | a unidade: um conceito para praticar em 5 a 30 min, com valor fixo em lm | "ação", "avanço", "trecho", código `#a3f2` |
+| **quem acendeu** | *pelo agente* (o agente aplicou o conceito) ou *por você* (você explicou ou dirigiu) | "sua" como estado |
+| estados da centelha | *apagada*, *acesa pelo agente*, *em conversão*, *acesa por você* | "por acender" na tela, "sua" como estado, "luz refletida" como estado |
+| **lúmen (lm)** | o valor de uma centelha, mostrado como "vale N lm", com o "Por que N lm" | pontos |
+| **luz própria** | o total, em lm, das centelhas acesas por você num prisma | "a centelha vira luz própria" |
+| **luz refletida** | o total, em lm, das centelhas acesas pelo agente num prisma | "luz refletida para converter · N centelhas" |
+| **converter** | o verbo: a centelha acesa pelo agente passa a ser acesa por você | — |
+| **prisma** | uma habilidade da meta, com alvo em lm | "skill" sozinho na tela |
+| **contexto** | um grupo de pastas (emprego, freela, estudo, pessoal) com dados próprios | "perfil", "workspace" |
+
+As seções abaixo são de antes da 0.6 e usam o vocabulário antigo. Onde houver conflito, vale esta tabela. Desde a 0.6, a Luzia usa **só o modelo da sessão**, sem chave de API.
+
 ## Para quem, quando e onde
 - **Para quem:** profissionais técnicos de qualquer senioridade cujo trabalho do dia a dia é feito, na maior parte, com um agente de IA: desenvolvimento, ciência e análise de dados, segurança, infraestrutura e outras áreas técnicas. O Claude Code acumula o que a pessoa põe em prática; a Luzia usa essa visão para ser uma mentora de carreira precisa para o contexto e a meta de cada pessoa. Cargo, área, tipo de trabalho e meta são mapeados na triagem; com o sim da pessoa, ela lê também o histórico do Claude Code (prompts e sessões recentes, memórias e CLAUDE.md, nunca o código do agente) para o plano refletir o trabalho real.
 - **Quando converter:** na espera. Enquanto o agente executa uma tarefa longa, a pessoa converte uma centelha (dessa tarefa ou do painel) numa segunda sessão, em vez de só aguardar. A Luzia não pede tempo a mais no dia; ela sugere isso em uma linha e não interrompe a tarefa.
@@ -49,7 +67,7 @@ O valor de uma centelha (`valor_lm`) é calculado **uma vez**, quando ela entra 
 - Total entre 10 e 100 lm. Exemplos: uma explicação de 5 min que nasce do chat vale 40 lm; uma prática de 15 min, 70 lm.
 - As parcelas seguem a profundidade para que um conceito citado de passagem não valha quase o mesmo que uma prática longa.
 
-**A conversão.** Rubrica 0–4 sobre a sua explicação: `4` e `3` confirmam o entendimento; `0` a `2` pedem outra tentativa, com uma dica do que faltou. A centelha continua convertendo e vale os mesmos lm. Só com nota 3 ou 4 e o seu sim a centelha vira luz própria.
+**A conversão.** Rubrica 0–4 sobre a sua explicação: `4` e `3` confirmam o entendimento; `0` a `2` pedem outra tentativa, com uma dica do que faltou. A centelha continua convertendo e vale os mesmos lm. Só com nota 3 ou 4 e o seu sim a centelha fica acesa por você.
 
 ## Passivos: o foco no Claude Code
 O foco reconhece por **centelha**, não por prisma, com as palavras de cada uma. Não há teto diário nem limite de captação: o lm é da centelha e **cada centelha muda de luz uma vez**, então repetir não infla o progresso.
